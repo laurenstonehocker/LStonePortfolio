@@ -1,0 +1,2676 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth"><head><base href="https://974725851-atari-embeds.googleusercontent.com/embeds/928209f300890cc864ba5f6dbbfbf517/inner-frame-minified.html?jsh=m%3B%2F_%2Fscs%2Fabc-static%2F_%2Fjs%2Fk%3Dgapi.lb.en.smUXTMp7CeY.O%2Fd%3D1%2Frs%3DAHpOoo_-UMASGI-dbLvJPxfO6N46l3l46A%2Fm%3D__features__" target="_blank">
+      <script>
+        (function() {
+          if (window.__atariInitRender) {
+            window.__atariInitRender(false);
+            return;
+          }
+          var isLiquid = false;
+          var guardsInstalled = false;
+          var LOCAL_DOWNLOAD_URL_RE = /^(?:blob|data):/i;
+          var PROTOCOL_RELATIVE_RE = /^[\/\\]{2}/;
+          var FORBIDDEN_TAG_RE = /^(?:iframe|frame|object|embed)$/i;
+          var XLINK_NS = 'http://www.w3.org/1999/xlink';
+          var origPreventDefault = Event.prototype.preventDefault;
+          var origStopPropagation = Event.prototype.stopPropagation;
+          var origStopImmediatePropagation =
+              Event.prototype.stopImmediatePropagation;
+          var origAddEventListener = EventTarget.prototype.addEventListener;
+          var origRemoveEventListener =
+              EventTarget.prototype.removeEventListener;
+          var origWindowStop = window.stop ? window.stop.bind(window) : null;
+          var origElementRemove = Element.prototype.remove;
+          var origGetAttribute = Element.prototype.getAttribute;
+          var origGetAttributeNS = Element.prototype.getAttributeNS;
+          var origHasAttribute = Element.prototype.hasAttribute;
+          var origHasAttributeNS = Element.prototype.hasAttributeNS;
+          var origSetAttribute = Element.prototype.setAttribute;
+          var origSetAttributeNS = Element.prototype.setAttributeNS;
+          var origSetAttributeNode = Element.prototype.setAttributeNode;
+          var origSetAttributeNodeNS = Element.prototype.setAttributeNodeNS;
+          var origRemoveAttribute = Element.prototype.removeAttribute;
+          var origRemoveAttributeNS = Element.prototype.removeAttributeNS;
+          var origComposedPath = Event.prototype.composedPath;
+          var origCreateElement = Document.prototype.createElement;
+          var origCreateElementNS = Document.prototype.createElementNS;
+          var validatingEvents =
+              typeof WeakSet !== 'undefined' ? new WeakSet() : null;
+          var activeDeferredListeners = null;
+          var inProgrammaticClick = 0;
+
+          function isLinkElement(el) {
+            var tag = el && el.tagName && el.tagName.toLowerCase();
+            return tag === 'a' || tag === 'area';
+          }
+
+          function hasLinkHref(link) {
+            return origHasAttribute.call(link, 'href') ||
+                origHasAttributeNS.call(link, XLINK_NS, 'href');
+          }
+
+          // Returns the href of an HTML or SVG link, which may only have the
+          // legacy xlink:href attribute.
+          function getLinkHref(link) {
+            return origGetAttribute.call(link, 'href') ||
+                origGetAttributeNS.call(link, XLINK_NS, 'href');
+          }
+
+          function removeLinkHref(link) {
+            origRemoveAttribute.call(link, 'href');
+            origRemoveAttributeNS.call(link, XLINK_NS, 'href');
+          }
+
+          // Returns whether the link downloads a file that the app created,
+          // which doesn't send data to other sites.
+          function isLocalDownloadLink(link, href) {
+            return origHasAttribute.call(link, 'download') &&
+                LOCAL_DOWNLOAD_URL_RE.test(href);
+          }
+
+          function isRefreshValue(val) {
+            return String(val || '').trim().toLowerCase() === 'refresh';
+          }
+
+          function purgeMetaRefresh(root) {
+            if (!root || !root.querySelectorAll) return;
+            var metas = root.querySelectorAll('meta[http-equiv]');
+            for (var i = 0; i < metas.length; i++) {
+              if (isRefreshValue(
+                  origGetAttribute.call(metas[i], 'http-equiv'))) {
+                origElementRemove.call(metas[i]);
+              }
+            }
+            var frames = root.querySelectorAll('iframe, frame, object, embed');
+            for (var j = 0; j < frames.length; j++) {
+              origElementRemove.call(frames[j]);
+            }
+          }
+
+          function getParentOrHost(node) {
+            if (!node) return null;
+            if (node.parentElement) return node.parentElement;
+            var parent = node.parentNode;
+            return parent && parent.host ? parent.host : null;
+          }
+
+          function findLinkFromNode(startNode, requireHref) {
+            var el = startNode;
+            while (el && el !== document) {
+              if (isLinkElement(el) && (!requireHref || hasLinkHref(el))) {
+                return el;
+              }
+              el = getParentOrHost(el);
+            }
+            return null;
+          }
+
+          function findLinkFromEvent(e) {
+            if (origComposedPath) {
+              try {
+                var path = origComposedPath.call(e);
+                for (var i = 0; i < path.length; i++) {
+                  var node = path[i];
+                  if (isLinkElement(node) && hasLinkHref(node)) {
+                    return node;
+                  }
+                }
+              } catch (err) {}
+            }
+            return findLinkFromNode(e.target, true);
+          }
+
+          // Keeps the app from opening popups, navigating its frame, and
+          // adding meta refresh tags. document.open() keeps the window, its
+          // prototypes, and the document, so these are installed once per
+          // frame rather than on every render.
+          function installNavigationGuards() {
+            try {
+              Object.defineProperty(window, 'open', {
+                value: function() {
+                  return null;
+                },
+                writable: false,
+                configurable: false
+              });
+            } catch (err) {
+              window.open = function() {
+                return null;
+              };
+            }
+            if (window.navigation && window.navigation.addEventListener) {
+              origAddEventListener.call(
+                  window.navigation, 'navigate', function(e) {
+                    if (!e.cancelable || e.destination.sameDocument) return;
+                    if (e.downloadRequest !== null &&
+                        LOCAL_DOWNLOAD_URL_RE.test(e.destination.url)) {
+                      return;
+                    }
+                    origPreventDefault.call(e);
+                  }, true);
+            }
+            var iframeWinDesc = typeof HTMLIFrameElement !== 'undefined' &&
+                Object.getOwnPropertyDescriptor(
+                    HTMLIFrameElement.prototype, 'contentWindow');
+            if (iframeWinDesc && iframeWinDesc.get) {
+              Object.defineProperty(
+                  HTMLIFrameElement.prototype, 'contentWindow', {
+                    get: function() {
+                      return null;
+                    },
+                    configurable: false,
+                    enumerable: true
+                  });
+            }
+            var iframeDocDesc = typeof HTMLIFrameElement !== 'undefined' &&
+                Object.getOwnPropertyDescriptor(
+                    HTMLIFrameElement.prototype, 'contentDocument');
+            if (iframeDocDesc && iframeDocDesc.get) {
+              Object.defineProperty(
+                  HTMLIFrameElement.prototype, 'contentDocument', {
+                    get: function() {
+                      return null;
+                    },
+                    configurable: false,
+                    enumerable: true
+                  });
+            }
+            Document.prototype.createElement = function(tagName, options) {
+              if (FORBIDDEN_TAG_RE.test(String(tagName || ''))) {
+                return origCreateElement.call(this, 'div', options);
+              }
+              return origCreateElement.apply(this, arguments);
+            };
+            if (origCreateElementNS) {
+              Document.prototype.createElementNS = function(ns, qName, opts) {
+                var local = String(qName || '').split(':').pop();
+                if (FORBIDDEN_TAG_RE.test(local)) {
+                  return origCreateElement.call(this, 'div');
+                }
+                return origCreateElementNS.apply(this, arguments);
+              };
+            }
+            var origClick = HTMLElement.prototype.click;
+            HTMLElement.prototype.click = function() {
+              var link = findLinkFromNode(this, true);
+              if (link) {
+                var clickHref = (getLinkHref(link) || '').trim();
+                if (!clickHref.startsWith('#') &&
+                    !isLocalDownloadLink(link, clickHref)) {
+                  return;
+                }
+              }
+              inProgrammaticClick++;
+              try {
+                return origClick.apply(this, arguments);
+              } finally {
+                inProgrammaticClick--;
+              }
+            };
+            function isMetaRefreshAttr(el, name, value) {
+              return el && el.tagName &&
+                  el.tagName.toLowerCase() === 'meta' &&
+                  String(name || '').trim().toLowerCase() === 'http-equiv' &&
+                  isRefreshValue(value);
+            }
+            function validateIfActiveLink(el) {
+              if (!activeDeferredListeners || !isLinkElement(el) ||
+                  !hasLinkHref(el)) {
+                return;
+              }
+              var curHref = (getLinkHref(el) || '').trim();
+              if (!curHref.startsWith('#')) {
+                handleLiquidExternalLink(
+                    activeDeferredListeners.event, el, curHref,
+                    activeDeferredListeners.programmatic);
+              }
+            }
+            Element.prototype.setAttribute = function(name, value) {
+              if (isMetaRefreshAttr(this, name, value)) {
+                origElementRemove.call(this);
+                return;
+              }
+              var res = origSetAttribute.apply(this, arguments);
+              if (String(name || '').toLowerCase() === 'href') {
+                validateIfActiveLink(this);
+              }
+              return res;
+            };
+            if (origSetAttributeNS) {
+              Element.prototype.setAttributeNS = function(ns, name, value) {
+                var local = String(name || '');
+                if (local.includes(':')) local = local.split(':').pop();
+                if (isMetaRefreshAttr(this, local, value)) {
+                  origElementRemove.call(this);
+                  return;
+                }
+                var res = origSetAttributeNS.apply(this, arguments);
+                if (local.toLowerCase() === 'href') {
+                  validateIfActiveLink(this);
+                }
+                return res;
+              };
+            }
+            if (origSetAttributeNode) {
+              Element.prototype.setAttributeNode = function(attr) {
+                if (attr && isMetaRefreshAttr(this, attr.name, attr.value)) {
+                  origElementRemove.call(this);
+                  return null;
+                }
+                var res = origSetAttributeNode.apply(this, arguments);
+                if (attr && String(attr.name || '').toLowerCase() === 'href') {
+                  validateIfActiveLink(this);
+                }
+                return res;
+              };
+            }
+            if (origSetAttributeNodeNS) {
+              Element.prototype.setAttributeNodeNS = function(attr) {
+                var name = attr && (attr.localName || attr.name);
+                if (attr && isMetaRefreshAttr(this, name, attr.value)) {
+                  origElementRemove.call(this);
+                  return null;
+                }
+                var res = origSetAttributeNodeNS.apply(this, arguments);
+                if (String(name || '').toLowerCase() === 'href') {
+                  validateIfActiveLink(this);
+                }
+                return res;
+              };
+            }
+            function wrapHrefSetter(ctor) {
+              if (!ctor || !ctor.prototype) return;
+              var hrefDesc = Object.getOwnPropertyDescriptor(
+                  ctor.prototype, 'href');
+              if (hrefDesc && hrefDesc.set) {
+                Object.defineProperty(ctor.prototype, 'href', {
+                  get: hrefDesc.get,
+                  set: function(value) {
+                    hrefDesc.set.call(this, value);
+                    validateIfActiveLink(this);
+                  },
+                  configurable: true,
+                  enumerable: true
+                });
+              }
+            }
+            if (typeof HTMLAnchorElement !== 'undefined') {
+              wrapHrefSetter(HTMLAnchorElement);
+            }
+            if (typeof HTMLAreaElement !== 'undefined') {
+              wrapHrefSetter(HTMLAreaElement);
+            }
+            if (typeof HTMLMetaElement !== 'undefined') {
+              var desc = Object.getOwnPropertyDescriptor(
+                  HTMLMetaElement.prototype, 'httpEquiv');
+              if (desc && desc.set) {
+                Object.defineProperty(HTMLMetaElement.prototype, 'httpEquiv', {
+                  get: desc.get,
+                  set: function(value) {
+                    if (isRefreshValue(value)) {
+                      origElementRemove.call(this);
+                      return;
+                    }
+                    desc.set.call(this, value);
+                  },
+                  configurable: true,
+                  enumerable: true
+                });
+              }
+            }
+            Event.prototype.stopPropagation = function() {
+              if (validatingEvents && validatingEvents.has(this)) {
+                return;
+              }
+              return origStopPropagation.apply(this, arguments);
+            };
+            Event.prototype.stopImmediatePropagation = function() {
+              if (validatingEvents && validatingEvents.has(this)) {
+                return;
+              }
+              return origStopImmediatePropagation.apply(this, arguments);
+            };
+            var cancelBubbleDesc = Object.getOwnPropertyDescriptor(
+                Event.prototype, 'cancelBubble');
+            if (cancelBubbleDesc && cancelBubbleDesc.set) {
+              Object.defineProperty(Event.prototype, 'cancelBubble', {
+                get: cancelBubbleDesc.get,
+                set: function(val) {
+                  if (val && validatingEvents && validatingEvents.has(this)) {
+                    return;
+                  }
+                  cancelBubbleDesc.set.call(this, val);
+                },
+                configurable: true,
+                enumerable: true
+              });
+            }
+            function wrapAddEventListener(origFn) {
+              return function(type, listener, options) {
+                var res = origFn.apply(this, arguments);
+                if (activeDeferredListeners &&
+                    type === activeDeferredListeners.type) {
+                  origRemoveEventListener.call(
+                      window, activeDeferredListeners.type,
+                      activeDeferredListeners.fn, false);
+                  origAddEventListener.call(
+                      window, activeDeferredListeners.type,
+                      activeDeferredListeners.fn, false);
+                }
+                return res;
+              };
+            }
+            var origWinAdd = window.addEventListener || origAddEventListener;
+            EventTarget.prototype.addEventListener =
+                wrapAddEventListener(origAddEventListener);
+            if (typeof Window !== 'undefined' && Window.prototype) {
+              try {
+                Window.prototype.addEventListener =
+                    wrapAddEventListener(origWinAdd);
+              } catch (err) {}
+            }
+            try {
+              window.addEventListener = wrapAddEventListener(origWinAdd);
+            } catch (err) {}
+            function observeMutations(target) {
+              if (!target || typeof MutationObserver === 'undefined') return;
+              new MutationObserver(function(mutations) {
+                if (activeDeferredListeners) {
+                  for (var i = 0; i < mutations.length; i++) {
+                    var m = mutations[i];
+                    if (m.type === 'attributes' &&
+                        isLinkElement(m.target) &&
+                        hasLinkHref(m.target)) {
+                      var mHref = (getLinkHref(m.target) || '').trim();
+                      if (!mHref.startsWith('#')) {
+                        handleLiquidExternalLink(
+                            activeDeferredListeners.event, m.target, mHref,
+                            activeDeferredListeners.programmatic);
+                      }
+                    }
+                  }
+                }
+                purgeMetaRefresh(target);
+              }).observe(target, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                attributeFilter: ['http-equiv', 'href']
+              });
+            }
+            observeMutations(document);
+            if (Element.prototype.attachShadow) {
+              var origAttachShadow = Element.prototype.attachShadow;
+              Element.prototype.attachShadow = function() {
+                var sr = origAttachShadow.apply(this, arguments);
+                observeMutations(sr);
+                return sr;
+              };
+            }
+          }
+
+          // Returns the URL of an absolute or protocol-relative href, or null.
+          function parseAbsoluteUrl(href) {
+            var candidate =
+                PROTOCOL_RELATIVE_RE.test(href) ? 'https:' + href : href;
+            try {
+              return new URL(candidate);
+            } catch (err) {
+              return null;
+            }
+          }
+
+          // Opens the link in a new tab through the Google redirector, which
+          // warns users before they leave for another site.
+          function routeThroughRedirector(link, url) {
+            var redirectUrl = url.href;
+            if (url.origin !== 'https://www.google.com' ||
+                url.pathname !== '/url' ||
+                !url.searchParams.has('q')) {
+              redirectUrl = 'https://www.google.com/url?q=' +
+                  encodeURIComponent(url.href);
+            }
+            origSetAttribute.call(link, 'href', redirectUrl);
+            origRemoveAttributeNS.call(link, XLINK_NS, 'href');
+            origSetAttribute.call(link, 'target', '_blank');
+            origSetAttribute.call(link, 'rel', 'noopener noreferrer');
+          }
+
+          // Lets Liquid App links open web pages only through the redirector,
+          // and blocks links with other protocols, such as javascript:.
+          // Context menu events rewrite or remove the link attribute so that
+          // "Open link in new tab" also goes through the redirector or is
+          // disabled.
+          function handleLiquidExternalLink(e, link, href, programmatic) {
+            if (isLocalDownloadLink(link, href)) return;
+            if (programmatic || inProgrammaticClick > 0) {
+              removeLinkHref(link);
+              origPreventDefault.call(e);
+              origStopPropagation.call(e);
+              return;
+            }
+            var url = parseAbsoluteUrl(href);
+            var protocol = url ? url.protocol : '';
+            if (protocol === 'http:' || protocol === 'https:') {
+              routeThroughRedirector(link, url);
+            } else if (protocol !== 'mailto:' && protocol !== 'tel:') {
+              if (e.type === 'contextmenu') {
+                removeLinkHref(link);
+              } else {
+                origPreventDefault.call(e);
+                origStopPropagation.call(e);
+              }
+            }
+          }
+
+          function validateLiquidLinkAfterBubble(e, anchor, programmatic) {
+            if (validatingEvents) {
+              validatingEvents.add(e);
+            }
+            var state = {
+              type: e.type,
+              fn: onBubble,
+              event: e,
+              programmatic: programmatic
+            };
+            activeDeferredListeners = state;
+            function checkTarget(ev) {
+              var targetLink = anchor || findLinkFromEvent(ev);
+              if (!targetLink || !hasLinkHref(targetLink)) return;
+              var latestHref = (getLinkHref(targetLink) || '').trim();
+              if (!latestHref.startsWith('#')) {
+                handleLiquidExternalLink(
+                    ev, targetLink, latestHref, programmatic);
+              }
+            }
+            Promise.resolve().then(function() {
+              checkTarget(e);
+              if (activeDeferredListeners === state) {
+                activeDeferredListeners = null;
+              }
+            });
+            function onBubble(ev) {
+              origRemoveEventListener.call(window, ev.type, onBubble, false);
+              checkTarget(ev);
+            }
+            origAddEventListener.call(window, e.type, onBubble, false);
+          }
+
+          function handleLinkClick(e) {
+            var programmatic = inProgrammaticClick > 0;
+            // Find the nearest ancestor link (handles nested icons, spans,
+            // svgs, and shadow DOM).
+            var anchor = findLinkFromEvent(e);
+            if (!anchor) {
+              if (isLiquid) {
+                validateLiquidLinkAfterBubble(e, null, programmatic);
+              }
+              return;
+            }
+
+            if (isLiquid) {
+              validateLiquidLinkAfterBubble(e, anchor, programmatic);
+            }
+            var href = (getLinkHref(anchor) || '').trim();
+            if (!href.startsWith('#')) {
+              if (isLiquid) {
+                handleLiquidExternalLink(e, anchor, href, programmatic);
+              }
+              return;
+            }
+            if (e.type === 'contextmenu') return;
+
+            // Prevent default <base target="_blank"> navigation to a new blank tab.
+            origPreventDefault.call(e);
+            if (!isLiquid) {
+              origStopPropagation.call(e);
+            }
+
+            // Handle empty anchor or top anchor.
+            if (href === '#' || href === '#top') {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+              return;
+            }
+
+            // Resolve target element by id, falling back to legacy name attribute.
+            var targetId = href.slice(1);
+            try {
+              targetId = decodeURIComponent(targetId);
+            } catch (err) {}
+
+            var targetEl = document.getElementById(targetId);
+            if (!targetEl) {
+              try {
+                var escaped = window.CSS && CSS.escape ? CSS.escape(targetId) : targetId.replace(/["\\]/g, '\\$&');
+                targetEl = document.querySelector('[name="' + escaped + '"]');
+              } catch (err) {}
+            }
+
+            // Smoothly scroll to the target within the embed and update URL hash history.
+            if (targetEl) {
+              targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              if (window.history && window.history.pushState) {
+                window.history.pushState(null, '', href);
+              }
+            }
+          }
+
+          function initRender(nextIsLiquid) {
+            isLiquid = isLiquid || !!nextIsLiquid;
+            if (isLiquid) {
+              if (!guardsInstalled) {
+                guardsInstalled = true;
+                installNavigationGuards();
+              } else {
+                try {
+                  window.addEventListener =
+                      EventTarget.prototype.addEventListener;
+                } catch (err) {}
+              }
+              // document.open() removes the window's listeners, so this is
+              // added on every render.
+              origAddEventListener.call(window, 'beforeunload', function(e) {
+                origPreventDefault.call(e);
+                if (origWindowStop) {
+                  origWindowStop();
+                }
+              }, true);
+              purgeMetaRefresh(document);
+            }
+            // Listen during capturing phase to preempt <base target="_blank">.
+            origAddEventListener.call(
+                document, 'click', handleLinkClick, true);
+            if (isLiquid) {
+              origAddEventListener.call(
+                  document, 'auxclick', handleLinkClick, true);
+              origAddEventListener.call(
+                  document, 'contextmenu', handleLinkClick, true);
+            }
+          }
+
+          try {
+            Object.defineProperty(window, '__atariInitRender', {
+              value: initRender,
+              writable: false,
+              configurable: false
+            });
+          } catch (err) {
+            window.__atariInitRender = initRender;
+          }
+          initRender(false);
+        })();
+      </script>
+    
+
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lauren Stonehocker | Mechanical Engineering Portfolio</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        cuGold: {
+                            DEFAULT: '#CFB87C',
+                            light: '#DFCFA3',
+                            dark: '#A68F52',
+                            subtle: 'rgba(207, 184, 124, 0.14)',
+                        },
+                        slateCanvas: {
+                            light: '#FAFAFA',
+                            dark: '#0B0D10',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Subtle Engineering Blueprint Grid Pattern */
+        .cad-grid-light {
+            background-size: 32px 32px;
+            background-image: 
+                linear-gradient(to right, rgba(15, 23, 42, 0.04) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(15, 23, 42, 0.04) 1px, transparent 1px);
+        }
+        .dark .cad-grid-dark {
+            background-size: 32px 32px;
+            background-image: 
+                linear-gradient(to right, rgba(207, 184, 124, 0.05) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(207, 184, 124, 0.05) 1px, transparent 1px);
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 9999px;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #334155;
+        }
+
+        /* Owner Edit Mode Highlighting */
+        body.owner-mode [contenteditable="true"] {
+            outline: 1px dashed rgba(207, 184, 124, 0.8);
+            outline-offset: 4px;
+            border-radius: 6px;
+            transition: background-color 0.2s ease, outline-color 0.2s ease;
+            cursor: text;
+        }
+        body.owner-mode [contenteditable="true"]:hover {
+            background-color: rgba(207, 184, 124, 0.09);
+            outline-color: #CFB87C;
+        }
+        body.owner-mode [contenteditable="true"]:focus {
+            outline: 2px solid #CFB87C;
+            background-color: rgba(207, 184, 124, 0.14);
+        }
+
+        /* Hide owner-only controls in Visitor View */
+        .owner-only {
+            display: none !important;
+        }
+        body.owner-mode .owner-only {
+            display: inline-flex !important;
+        }
+        body.owner-mode .owner-only-block {
+            display: block !important;
+        }
+        body.owner-mode .owner-only-flex {
+            display: flex !important;
+        }
+
+        /* Print Media Styling for Single-Page Clean Resume */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #resume-printable, #resume-printable * {
+                visibility: visible;
+            }
+            #resume-printable {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                margin: 0 !important;
+                padding: 0.35in !important;
+                box-shadow: none !important;
+                border: none !important;
+                background: #ffffff !important;
+                color: #000000 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            #resume-printable h1, #resume-printable h2, #resume-printable h3, #resume-printable h4, #resume-printable h5, #resume-printable p, #resume-printable li, #resume-printable span {
+                color: #111827 !important;
+            }
+        }
+    </style>
+<style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:Inter, sans-serif;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:JetBrains Mono, monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.pointer-events-none{pointer-events:none}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.sticky{position:sticky}.inset-0{inset:0px}.bottom-20{bottom:5rem}.bottom-4{bottom:1rem}.left-1\/2{left:50%}.right-5{right:1.25rem}.top-0{top:0px}.right-0{right:0px}.z-40{z-index:40}.z-50{z-index:50}.mx-auto{margin-left:auto;margin-right:auto}.-mx-3\.5{margin-left:-0.875rem;margin-right:-0.875rem}.mb-1{margin-bottom:0.25rem}.mb-1\.5{margin-bottom:0.375rem}.mb-10{margin-bottom:2.5rem}.mb-2{margin-bottom:0.5rem}.mb-4{margin-bottom:1rem}.mb-6{margin-bottom:1.5rem}.mb-7{margin-bottom:1.75rem}.mb-8{margin-bottom:2rem}.ml-2{margin-left:0.5rem}.mt-0\.5{margin-top:0.125rem}.mt-1{margin-top:0.25rem}.mt-1\.5{margin-top:0.375rem}.mt-2{margin-top:0.5rem}.mt-4{margin-top:1rem}.mt-5{margin-top:1.25rem}.mb-3{margin-bottom:0.75rem}.ml-5{margin-left:1.25rem}.ml-auto{margin-left:auto}.mt-2\.5{margin-top:0.625rem}.mt-6{margin-top:1.5rem}.block{display:block}.flex{display:flex}.inline-flex{display:inline-flex}.grid{display:grid}.hidden{display:none}.h-10{height:2.5rem}.h-16{height:4rem}.h-2\.5{height:0.625rem}.h-3{height:0.75rem}.h-3\.5{height:0.875rem}.h-4{height:1rem}.h-5{height:1.25rem}.h-9{height:2.25rem}.h-2{height:0.5rem}.w-10{width:2.5rem}.w-2\.5{width:0.625rem}.w-3{width:0.75rem}.w-3\.5{width:0.875rem}.w-4{width:1rem}.w-5{width:1.25rem}.w-9{width:2.25rem}.w-\[95\%\]{width:95%}.w-full{width:100%}.w-2{width:0.5rem}.max-w-2xl{max-width:42rem}.max-w-3xl{max-width:48rem}.max-w-4xl{max-width:56rem}.max-w-5xl{max-width:64rem}.max-w-6xl{max-width:72rem}.max-w-lg{max-width:32rem}.max-w-md{max-width:28rem}.max-w-sm{max-width:24rem}.shrink-0{flex-shrink:0}.-translate-x-1\/2{--tw-translate-x:-50%;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.transform{transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}@keyframes pulse{50%{opacity:.5}}.animate-pulse{animation:pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite}.cursor-pointer{cursor:pointer}.list-outside{list-style-position:outside}.list-disc{list-style-type:disc}.grid-cols-1{grid-template-columns:repeat(1, minmax(0, 1fr))}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-start{align-items:flex-start}.items-center{align-items:center}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-1{gap:0.25rem}.gap-1\.5{gap:0.375rem}.gap-2{gap:0.5rem}.gap-2\.5{gap:0.625rem}.gap-3{gap:0.75rem}.gap-4{gap:1rem}.gap-5{gap:1.25rem}.gap-6{gap:1.5rem}.gap-7{gap:1.75rem}.gap-8{gap:2rem}.space-y-1 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.25rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.25rem * var(--tw-space-y-reverse))}.space-y-2 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.5rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.5rem * var(--tw-space-y-reverse))}.space-y-3\.5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.875rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.875rem * var(--tw-space-y-reverse))}.space-y-4 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1rem * var(--tw-space-y-reverse))}.space-y-5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1.25rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1.25rem * var(--tw-space-y-reverse))}.space-y-6 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1.5rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1.5rem * var(--tw-space-y-reverse))}.space-y-1\.5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.375rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.375rem * var(--tw-space-y-reverse))}.self-start{align-self:flex-start}.overflow-hidden{overflow:hidden}.scroll-smooth{scroll-behavior:smooth}.rounded{border-radius:0.25rem}.rounded-2xl{border-radius:1rem}.rounded-full{border-radius:9999px}.rounded-lg{border-radius:0.5rem}.rounded-xl{border-radius:0.75rem}.rounded-md{border-radius:0.375rem}.border{border-width:1px}.border-b{border-bottom-width:1px}.border-b-2{border-bottom-width:2px}.border-t{border-top-width:1px}.border-dashed{border-style:dashed}.border-cuGold{--tw-border-opacity:1;border-color:rgb(207 184 124 / var(--tw-border-opacity, 1))}.border-cuGold\/50{border-color:rgb(207 184 124 / 0.5)}.border-cuGold\/60{border-color:rgb(207 184 124 / 0.6)}.border-slate-200{--tw-border-opacity:1;border-color:rgb(226 232 240 / var(--tw-border-opacity, 1))}.border-slate-200\/80{border-color:rgb(226 232 240 / 0.8)}.border-slate-300{--tw-border-opacity:1;border-color:rgb(203 213 225 / var(--tw-border-opacity, 1))}.border-slate-700{--tw-border-opacity:1;border-color:rgb(51 65 85 / var(--tw-border-opacity, 1))}.border-slate-900{--tw-border-opacity:1;border-color:rgb(15 23 42 / var(--tw-border-opacity, 1))}.border-amber-500\/30{border-color:rgb(245 158 11 / 0.3)}.border-emerald-500\/20{border-color:rgb(16 185 129 / 0.2)}.border-slate-100{--tw-border-opacity:1;border-color:rgb(241 245 249 / var(--tw-border-opacity, 1))}.border-slate-200\/70{border-color:rgb(226 232 240 / 0.7)}.border-cuGold\/40{border-color:rgb(207 184 124 / 0.4)}.bg-cuGold{--tw-bg-opacity:1;background-color:rgb(207 184 124 / var(--tw-bg-opacity, 1))}.bg-cuGold-subtle{background-color:rgba(207, 184, 124, 0.14)}.bg-slate-100\/70{background-color:rgb(241 245 249 / 0.7)}.bg-slate-50{--tw-bg-opacity:1;background-color:rgb(248 250 252 / var(--tw-bg-opacity, 1))}.bg-slate-800{--tw-bg-opacity:1;background-color:rgb(30 41 59 / var(--tw-bg-opacity, 1))}.bg-slate-900{--tw-bg-opacity:1;background-color:rgb(15 23 42 / var(--tw-bg-opacity, 1))}.bg-slate-900\/95{background-color:rgb(15 23 42 / 0.95)}.bg-slate-950\/60{background-color:rgb(2 6 23 / 0.6)}.bg-slateCanvas-light{--tw-bg-opacity:1;background-color:rgb(250 250 250 / var(--tw-bg-opacity, 1))}.bg-white{--tw-bg-opacity:1;background-color:rgb(255 255 255 / var(--tw-bg-opacity, 1))}.bg-white\/10{background-color:rgb(255 255 255 / 0.1)}.bg-white\/60{background-color:rgb(255 255 255 / 0.6)}.bg-white\/85{background-color:rgb(255 255 255 / 0.85)}.bg-amber-500\/10{background-color:rgb(245 158 11 / 0.1)}.bg-emerald-500\/10{background-color:rgb(16 185 129 / 0.1)}.bg-slate-100{--tw-bg-opacity:1;background-color:rgb(241 245 249 / var(--tw-bg-opacity, 1))}.bg-slate-50\/80{background-color:rgb(248 250 252 / 0.8)}.p-1{padding:0.25rem}.p-1\.5{padding:0.375rem}.p-2{padding:0.5rem}.p-2\.5{padding:0.625rem}.p-4{padding:1rem}.p-5{padding:1.25rem}.p-6{padding:1.5rem}.p-3{padding:0.75rem}.p-3\.5{padding:0.875rem}.px-2{padding-left:0.5rem;padding-right:0.5rem}.px-3{padding-left:0.75rem;padding-right:0.75rem}.px-3\.5{padding-left:0.875rem;padding-right:0.875rem}.px-4{padding-left:1rem;padding-right:1rem}.px-5{padding-left:1.25rem;padding-right:1.25rem}.px-6{padding-left:1.5rem;padding-right:1.5rem}.py-0\.5{padding-top:0.125rem;padding-bottom:0.125rem}.py-1\.5{padding-top:0.375rem;padding-bottom:0.375rem}.py-16{padding-top:4rem;padding-bottom:4rem}.py-2{padding-top:0.5rem;padding-bottom:0.5rem}.py-2\.5{padding-top:0.625rem;padding-bottom:0.625rem}.py-20{padding-top:5rem;padding-bottom:5rem}.py-3{padding-top:0.75rem;padding-bottom:0.75rem}.py-3\.5{padding-top:0.875rem;padding-bottom:0.875rem}.px-1\.5{padding-left:0.375rem;padding-right:0.375rem}.px-2\.5{padding-left:0.625rem;padding-right:0.625rem}.py-1{padding-top:0.25rem;padding-bottom:0.25rem}.pb-1\.5{padding-bottom:0.375rem}.pb-12{padding-bottom:3rem}.pb-20{padding-bottom:5rem}.pb-3{padding-bottom:0.75rem}.pb-4{padding-bottom:1rem}.pb-5{padding-bottom:1.25rem}.pt-16{padding-top:4rem}.pt-2{padding-top:0.5rem}.pt-3{padding-top:0.75rem}.pt-8{padding-top:2rem}.pr-5{padding-right:1.25rem}.pr-6{padding-right:1.5rem}.pt-4{padding-top:1rem}.text-center{text-align:center}.font-mono{font-family:JetBrains Mono, monospace}.font-sans{font-family:Inter, sans-serif}.text-2xl{font-size:1.5rem;line-height:2rem}.text-3xl{font-size:1.875rem;line-height:2.25rem}.text-4xl{font-size:2.25rem;line-height:2.5rem}.text-\[11px\]{font-size:11px}.text-base{font-size:1rem;line-height:1.5rem}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xs{font-size:0.75rem;line-height:1rem}.text-\[10px\]{font-size:10px}.font-bold{font-weight:700}.font-extrabold{font-weight:800}.font-medium{font-weight:500}.font-normal{font-weight:400}.font-semibold{font-weight:600}.uppercase{text-transform:uppercase}.leading-\[1\.1\]{line-height:1.1}.leading-none{line-height:1}.leading-relaxed{line-height:1.625}.leading-snug{line-height:1.375}.tracking-tight{letter-spacing:-0.025em}.tracking-wider{letter-spacing:0.05em}.tracking-widest{letter-spacing:0.1em}.text-cuGold{--tw-text-opacity:1;color:rgb(207 184 124 / var(--tw-text-opacity, 1))}.text-cuGold-dark{--tw-text-opacity:1;color:rgb(166 143 82 / var(--tw-text-opacity, 1))}.text-red-500{--tw-text-opacity:1;color:rgb(239 68 68 / var(--tw-text-opacity, 1))}.text-slate-200{--tw-text-opacity:1;color:rgb(226 232 240 / var(--tw-text-opacity, 1))}.text-slate-300{--tw-text-opacity:1;color:rgb(203 213 225 / var(--tw-text-opacity, 1))}.text-slate-400{--tw-text-opacity:1;color:rgb(148 163 184 / var(--tw-text-opacity, 1))}.text-slate-500{--tw-text-opacity:1;color:rgb(100 116 139 / var(--tw-text-opacity, 1))}.text-slate-600{--tw-text-opacity:1;color:rgb(71 85 105 / var(--tw-text-opacity, 1))}.text-slate-700{--tw-text-opacity:1;color:rgb(51 65 85 / var(--tw-text-opacity, 1))}.text-slate-800{--tw-text-opacity:1;color:rgb(30 41 59 / var(--tw-text-opacity, 1))}.text-slate-900{--tw-text-opacity:1;color:rgb(15 23 42 / var(--tw-text-opacity, 1))}.text-slate-950{--tw-text-opacity:1;color:rgb(2 6 23 / var(--tw-text-opacity, 1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.text-amber-700{--tw-text-opacity:1;color:rgb(180 83 9 / var(--tw-text-opacity, 1))}.text-emerald-700{--tw-text-opacity:1;color:rgb(4 120 87 / var(--tw-text-opacity, 1))}.underline{-webkit-text-decoration-line:underline;text-decoration-line:underline}.decoration-cuGold{-webkit-text-decoration-color:#CFB87C;text-decoration-color:#CFB87C}.decoration-4{text-decoration-thickness:4px}.underline-offset-8{text-underline-offset:8px}.antialiased{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgb(0 0 0 / 0.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-sm{--tw-shadow:0 1px 2px 0 rgb(0 0 0 / 0.05);--tw-shadow-colored:0 1px 2px 0 var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-lg{--tw-shadow:0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 10px 15px -3px var(--tw-shadow-color), 0 4px 6px -4px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.backdrop-blur-md{--tw-backdrop-blur:blur(12px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.backdrop-blur-sm{--tw-backdrop-blur:blur(4px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.transition-all{transition-property:all;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.transition-colors{transition-property:color, background-color, border-color, fill, stroke, -webkit-text-decoration-color;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, -webkit-text-decoration-color;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.transition-transform{transition-property:transform;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.duration-300{transition-duration:300ms}.selection\:bg-cuGold\/30 *::selection{background-color:rgb(207 184 124 / 0.3)}.selection\:bg-cuGold\/30::selection{background-color:rgb(207 184 124 / 0.3)}.hover\:border-cuGold:hover{--tw-border-opacity:1;border-color:rgb(207 184 124 / var(--tw-border-opacity, 1))}.hover\:bg-cuGold-light:hover{--tw-bg-opacity:1;background-color:rgb(223 207 163 / var(--tw-bg-opacity, 1))}.hover\:bg-cuGold-subtle:hover{background-color:rgba(207, 184, 124, 0.14)}.hover\:bg-red-950\/70:hover{background-color:rgb(69 10 10 / 0.7)}.hover\:bg-slate-100:hover{--tw-bg-opacity:1;background-color:rgb(241 245 249 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-700:hover{--tw-bg-opacity:1;background-color:rgb(51 65 85 / var(--tw-bg-opacity, 1))}.hover\:bg-slate-800:hover{--tw-bg-opacity:1;background-color:rgb(30 41 59 / var(--tw-bg-opacity, 1))}.hover\:bg-white\/20:hover{background-color:rgb(255 255 255 / 0.2)}.hover\:text-cuGold-dark:hover{--tw-text-opacity:1;color:rgb(166 143 82 / var(--tw-text-opacity, 1))}.hover\:text-red-300:hover{--tw-text-opacity:1;color:rgb(252 165 165 / var(--tw-text-opacity, 1))}.hover\:text-red-500:hover{--tw-text-opacity:1;color:rgb(239 68 68 / var(--tw-text-opacity, 1))}.hover\:text-slate-700:hover{--tw-text-opacity:1;color:rgb(51 65 85 / var(--tw-text-opacity, 1))}.hover\:text-slate-800:hover{--tw-text-opacity:1;color:rgb(30 41 59 / var(--tw-text-opacity, 1))}.hover\:text-slate-950:hover{--tw-text-opacity:1;color:rgb(2 6 23 / var(--tw-text-opacity, 1))}.hover\:text-slate-900:hover{--tw-text-opacity:1;color:rgb(15 23 42 / var(--tw-text-opacity, 1))}.hover\:underline:hover{-webkit-text-decoration-line:underline;text-decoration-line:underline}.hover\:opacity-90:hover{opacity:0.9}.focus\:border-cuGold:focus{--tw-border-opacity:1;border-color:rgb(207 184 124 / var(--tw-border-opacity, 1))}.focus\:outline-none:focus{outline:2px solid transparent;outline-offset:2px}.disabled\:opacity-40:disabled{opacity:0.4}.group:hover .group-hover\:scale-105{--tw-scale-x:1.05;--tw-scale-y:1.05;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.group:hover .group-hover\:text-cuGold-dark{--tw-text-opacity:1;color:rgb(166 143 82 / var(--tw-text-opacity, 1))}.dark\:block:is(.dark *){display:block}.dark\:hidden:is(.dark *){display:none}.dark\:border-cuGold:is(.dark *){--tw-border-opacity:1;border-color:rgb(207 184 124 / var(--tw-border-opacity, 1))}.dark\:border-slate-700:is(.dark *){--tw-border-opacity:1;border-color:rgb(51 65 85 / var(--tw-border-opacity, 1))}.dark\:border-slate-800:is(.dark *){--tw-border-opacity:1;border-color:rgb(30 41 59 / var(--tw-border-opacity, 1))}.dark\:border-slate-800\/80:is(.dark *){border-color:rgb(30 41 59 / 0.8)}.dark\:bg-\[\#0B0D10\]:is(.dark *){--tw-bg-opacity:1;background-color:rgb(11 13 16 / var(--tw-bg-opacity, 1))}.dark\:bg-\[\#0B0D10\]\/85:is(.dark *){background-color:rgb(11 13 16 / 0.85)}.dark\:bg-cuGold:is(.dark *){--tw-bg-opacity:1;background-color:rgb(207 184 124 / var(--tw-bg-opacity, 1))}.dark\:bg-slate-900:is(.dark *){--tw-bg-opacity:1;background-color:rgb(15 23 42 / var(--tw-bg-opacity, 1))}.dark\:bg-slate-900\/40:is(.dark *){background-color:rgb(15 23 42 / 0.4)}.dark\:bg-slate-900\/90:is(.dark *){background-color:rgb(15 23 42 / 0.9)}.dark\:bg-slate-950:is(.dark *){--tw-bg-opacity:1;background-color:rgb(2 6 23 / var(--tw-bg-opacity, 1))}.dark\:bg-slate-950\/40:is(.dark *){background-color:rgb(2 6 23 / 0.4)}.dark\:bg-slateCanvas-dark:is(.dark *){--tw-bg-opacity:1;background-color:rgb(11 13 16 / var(--tw-bg-opacity, 1))}.dark\:bg-slate-800:is(.dark *){--tw-bg-opacity:1;background-color:rgb(30 41 59 / var(--tw-bg-opacity, 1))}.dark\:bg-slate-900\/70:is(.dark *){background-color:rgb(15 23 42 / 0.7)}.dark\:bg-slate-900\/80:is(.dark *){background-color:rgb(15 23 42 / 0.8)}.dark\:text-cuGold:is(.dark *){--tw-text-opacity:1;color:rgb(207 184 124 / var(--tw-text-opacity, 1))}.dark\:text-slate-100:is(.dark *){--tw-text-opacity:1;color:rgb(241 245 249 / var(--tw-text-opacity, 1))}.dark\:text-slate-200:is(.dark *){--tw-text-opacity:1;color:rgb(226 232 240 / var(--tw-text-opacity, 1))}.dark\:text-slate-300:is(.dark *){--tw-text-opacity:1;color:rgb(203 213 225 / var(--tw-text-opacity, 1))}.dark\:text-slate-400:is(.dark *){--tw-text-opacity:1;color:rgb(148 163 184 / var(--tw-text-opacity, 1))}.dark\:text-slate-950:is(.dark *){--tw-text-opacity:1;color:rgb(2 6 23 / var(--tw-text-opacity, 1))}.dark\:text-white:is(.dark *){--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.dark\:text-emerald-400:is(.dark *){--tw-text-opacity:1;color:rgb(52 211 153 / var(--tw-text-opacity, 1))}.dark\:hover\:border-cuGold:hover:is(.dark *){--tw-border-opacity:1;border-color:rgb(207 184 124 / var(--tw-border-opacity, 1))}.dark\:hover\:bg-cuGold-light:hover:is(.dark *){--tw-bg-opacity:1;background-color:rgb(223 207 163 / var(--tw-bg-opacity, 1))}.dark\:hover\:bg-slate-800:hover:is(.dark *){--tw-bg-opacity:1;background-color:rgb(30 41 59 / var(--tw-bg-opacity, 1))}.dark\:hover\:text-cuGold:hover:is(.dark *){--tw-text-opacity:1;color:rgb(207 184 124 / var(--tw-text-opacity, 1))}.dark\:hover\:text-white:hover:is(.dark *){--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.group:hover .dark\:group-hover\:text-cuGold:is(.dark *){--tw-text-opacity:1;color:rgb(207 184 124 / var(--tw-text-opacity, 1))}@media (min-width: 640px){.sm\:inline{display:inline}.sm\:flex{display:flex}.sm\:inline-flex{display:inline-flex}.sm\:grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.sm\:flex-row{flex-direction:row}.sm\:items-end{align-items:flex-end}.sm\:items-baseline{align-items:baseline}.sm\:justify-between{justify-content:space-between}.sm\:gap-3{gap:0.75rem}.sm\:p-10{padding:2.5rem}.sm\:p-7{padding:1.75rem}.sm\:px-6{padding-left:1.5rem;padding-right:1.5rem}.sm\:py-20{padding-top:5rem;padding-bottom:5rem}.sm\:py-24{padding-top:6rem;padding-bottom:6rem}.sm\:pb-28{padding-bottom:7rem}.sm\:pt-24{padding-top:6rem}.sm\:text-right{text-align:right}.sm\:text-3xl{font-size:1.875rem;line-height:2.25rem}.sm\:text-4xl{font-size:2.25rem;line-height:2.5rem}.sm\:text-5xl{font-size:3rem;line-height:1}.sm\:text-base{font-size:1rem;line-height:1.5rem}.sm\:text-sm{font-size:0.875rem;line-height:1.25rem}.sm\:text-xl{font-size:1.25rem;line-height:1.75rem}}@media (min-width: 768px){.md\:flex{display:flex}.md\:hidden{display:none}.md\:grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.md\:flex-row{flex-direction:row}.md\:items-end{align-items:flex-end}.md\:items-center{align-items:center}.md\:self-auto{align-self:auto}.md\:p-12{padding:3rem}}@media (min-width: 1024px){.lg\:grid-cols-3{grid-template-columns:repeat(3, minmax(0, 1fr))}.lg\:grid-cols-4{grid-template-columns:repeat(4, minmax(0, 1fr))}.lg\:px-8{padding-left:2rem;padding-right:2rem}.lg\:text-6xl{font-size:3.75rem;line-height:1}}</style></head>
+<body class="bg-slateCanvas-light text-slate-900 dark:bg-slateCanvas-dark dark:text-slate-100 font-sans antialiased transition-colors duration-300 selection:bg-cuGold/30">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-20 right-5 z-50 flex flex-col gap-2 pointer-events-none no-print"></div>
+
+    <!-- TOP NAVIGATION BAR -->
+    <header class="sticky top-0 z-40 w-full backdrop-blur-md bg-white/85 dark:bg-[#0B0D10]/85 border-b border-slate-200/80 dark:border-slate-800/80 no-print">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <!-- Monogram / Brand -->
+            <a href="#about" class="flex items-center gap-3 group">
+                <div class="w-9 h-9 rounded-lg bg-slate-900 dark:bg-cuGold text-cuGold dark:text-slate-950 font-mono font-bold text-sm flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+                    LS
+                </div>
+                <div class="hidden sm:flex flex-col">
+                    <span class="font-semibold text-sm tracking-tight leading-none" data-editable="" data-key="nav-name">Lauren Stonehocker</span>
+                    <span class="font-mono text-[11px] text-slate-500 dark:text-slate-400 mt-0.5" data-editable="" data-key="nav-sub">MECH ENG // CU BOULDER</span>
+                </div>
+            </a>
+
+            <!-- Desktop Navigation -->
+            <nav class="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-300">
+                <a href="#about" class="hover:text-slate-950 dark:hover:text-cuGold transition-colors">About</a>
+                <a href="#capabilities" class="hover:text-slate-950 dark:hover:text-cuGold transition-colors">Capabilities</a>
+                <a href="#projects" class="hover:text-slate-950 dark:hover:text-cuGold transition-colors">Projects</a>
+                <a href="#resume" class="hover:text-slate-950 dark:hover:text-cuGold transition-colors">Resume</a>
+                <a href="#contact" class="hover:text-slate-950 dark:hover:text-cuGold transition-colors">Contact</a>
+            </nav>
+
+            <!-- Action Controls -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Export Clean Site Button (Only visible in Owner Mode) -->
+                <button onclick="exportPortfolioHTML()" title="Download standalone HTML file for visitors or Google Sites embed" class="owner-only hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono font-semibold bg-slate-900 dark:bg-cuGold text-white dark:text-slate-950 shadow-sm hover:opacity-90 transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="download" aria-hidden="true" class="lucide lucide-download w-3.5 h-3.5"><path d="M12 15V3"></path><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m7 10 5 5 5-5"></path></svg>
+                    <span>Export Clean Site</span>
+                </button>
+
+                <!-- Theme Toggle -->
+                <button id="theme-toggle" aria-label="Toggle dark mode" class="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-cuGold transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="moon" aria-hidden="true" class="lucide lucide-moon w-4 h-4 block dark:hidden"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"></path></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="sun" aria-hidden="true" class="lucide lucide-sun w-4 h-4 hidden dark:block text-cuGold"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></svg>
+                </button>
+
+                <!-- Mobile Menu Toggle -->
+                <button id="mobile-menu-btn" aria-label="Open menu" class="md:hidden p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="menu" aria-hidden="true" class="lucide lucide-menu w-4 h-4"><path d="M4 5h16"></path><path d="M4 12h16"></path><path d="M4 19h16"></path></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Mobile Dropdown Nav -->
+        <div id="mobile-menu" class="hidden md:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0D10] px-4 py-3 space-y-2">
+            <a href="#about" class="block py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-cuGold-dark">About</a>
+            <a href="#capabilities" class="block py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-cuGold-dark">Capabilities</a>
+            <a href="#projects" class="block py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-cuGold-dark">Projects</a>
+            <a href="#resume" class="block py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-cuGold-dark">Resume</a>
+            <a href="#contact" class="block py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-cuGold-dark">Contact</a>
+            <button onclick="exportPortfolioHTML()" class="owner-only w-full mt-2 items-center justify-center gap-2 py-2 rounded-lg text-xs font-mono bg-slate-900 dark:bg-cuGold text-white dark:text-slate-950 font-semibold">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="download" aria-hidden="true" class="lucide lucide-download w-3.5 h-3.5"><path d="M12 15V3"></path><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m7 10 5 5 5-5"></path></svg> Export Clean Site
+            </button>
+        </div>
+    </header>
+
+    <!-- 1. HERO / ABOUT SECTION -->
+    <section id="about" class="relative overflow-hidden cad-grid-light dark:cad-grid-dark border-b border-slate-200/80 dark:border-slate-800/80">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-20 sm:pt-24 sm:pb-28 relative">
+            <div class="max-w-3xl space-y-6">
+                <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-slate-950 dark:text-white leading-[1.1]" data-editable="" data-key="hero-heading">
+                    Hi, I'm <span class="underline decoration-cuGold decoration-4 underline-offset-8">Lauren Stonehocker</span>
+                </h1>
+
+                <p class="text-lg sm:text-xl text-slate-700 dark:text-slate-300 leading-relaxed font-normal" data-editable="" data-key="hero-bio">
+                    I'm a freshman studying mechanical engineering at the University of Colorado at Boulder. I am currently involved in CU Boulder Racing Team, focusing my time with the IC Powertrain team.
+                </p>
+
+                <p class="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed" data-editable="" data-key="hero-bio-extra"><br></p>
+
+                <!-- Action Buttons -->
+                <div class="pt-3 flex flex-wrap items-center gap-4">
+                    <a href="#projects" class="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-slate-900 dark:bg-cuGold text-white dark:text-slate-950 font-semibold text-sm shadow-sm hover:bg-slate-800 dark:hover:bg-cuGold-light transition-all">
+                        <span>View Projects</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="arrow-down-right" aria-hidden="true" class="lucide lucide-arrow-down-right w-4 h-4"><path d="m7 7 10 10"></path><path d="M17 7v10H7"></path></svg>
+                    </a>
+                    <a href="#resume" class="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 font-semibold text-sm hover:border-cuGold dark:hover:border-cuGold transition-all">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="file-text" aria-hidden="true" class="lucide lucide-file-text w-4 h-4 text-cuGold-dark dark:text-cuGold"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"></path><path d="M14 2v5a1 1 0 0 0 1 1h5"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg>
+                        <span>View Resume</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 2. ENGINEERING CAPABILITIES SECTION -->
+    <section id="capabilities" class="py-16 sm:py-20 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/60 dark:bg-slate-950/40 no-print">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="mb-10">
+                <div class="font-mono text-xs uppercase tracking-widest text-cuGold-dark dark:text-cuGold font-semibold mb-2">
+                    01 // TECHNICAL TOOLKIT &amp; FOCUS AREAS
+                </div>
+                <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-white" data-editable="" data-key="toolkit-heading">
+                    Engineering Capabilities
+                </h2>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                <!-- Card 1 -->
+                <div class="rounded-2xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+                    <div class="w-10 h-10 rounded-xl bg-cuGold-subtle text-cuGold-dark dark:text-cuGold flex items-center justify-center mb-4">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="flame" aria-hidden="true" class="lucide lucide-flame w-5 h-5"><path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"></path></svg>
+                    </div>
+                    <h3 class="font-bold text-slate-950 dark:text-white text-base mb-1.5" data-editable="" data-key="tk-1-title">Communication</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed" data-editable="" data-key="tk-1-desc">
+                        Intake &amp; exhaust flow packaging, cooling circuit layout, engine mounting, and Formula SAE trackside diagnostics.
+                    </p>
+                </div>
+
+                <!-- Card 2 -->
+                <div class="rounded-2xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+                    <div class="w-10 h-10 rounded-xl bg-cuGold-subtle text-cuGold-dark dark:text-cuGold flex items-center justify-center mb-4">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="layers" aria-hidden="true" class="lucide lucide-layers w-5 h-5"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"></path><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"></path><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"></path></svg>
+                    </div>
+                    <h3 class="font-bold text-slate-950 dark:text-white text-base mb-1.5" data-editable="" data-key="tk-2-title">3D CAD &amp; Modeling</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed" data-editable="" data-key="tk-2-desc">
+                        Parametric part modeling, multi-component assemblies, interference checks, and GD&amp;T engineering drawings in SolidWorks.
+                    </p>
+                </div>
+
+                <!-- Card 3 -->
+                <div class="rounded-2xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+                    <div class="w-10 h-10 rounded-xl bg-cuGold-subtle text-cuGold-dark dark:text-cuGold flex items-center justify-center mb-4">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="wrench" aria-hidden="true" class="lucide lucide-wrench w-5 h-5"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"></path></svg>
+                    </div>
+                    <h3 class="font-bold text-slate-950 dark:text-white text-base mb-1.5" data-editable="" data-key="tk-3-title">Fabrication &amp; Prototyping</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed" data-editable="" data-key="tk-3-desc">
+                        Hands-on rapid prototyping in the CU ITLL using FDM 3D printing, laser cutting, sheet metal, and machine shop tooling.
+                    </p>
+                </div>
+
+                <!-- Card 4 -->
+                <div class="rounded-2xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+                    <div class="w-10 h-10 rounded-xl bg-cuGold-subtle text-cuGold-dark dark:text-cuGold flex items-center justify-center mb-4">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="activity" aria-hidden="true" class="lucide lucide-activity w-5 h-5"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"></path></svg>
+                    </div>
+                    <h3 class="font-bold text-slate-950 dark:text-white text-base mb-1.5" data-editable="" data-key="tk-4-title">Testing &amp; Data Analysis</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed" data-editable="" data-key="tk-4-desc">
+                        Sensor integration, Arduino instrumentation, and MATLAB/Python scripts to correlate bench tests with design targets.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 3. PROJECTS SECTION (PAST & FUTURE PROJECTS) -->
+    <section id="projects" class="py-20 sm:py-24 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 no-print">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
+            <div>
+                <div class="font-mono text-xs uppercase tracking-widest text-cuGold-dark dark:text-cuGold font-semibold mb-2">
+                    02 // ENGINEERING PORTFOLIO
+                </div>
+                <h2 class="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white" data-editable="" data-key="projects-heading">
+                    Past &amp; Future Projects
+                </h2>
+                <p class="mt-2 text-slate-600 dark:text-slate-400 max-w-2xl text-sm sm:text-base" data-editable="" data-key="projects-subtitle">
+                    A log of completed mechanical designs, Formula SAE powertrain work, and upcoming engineering builds.
+                </p>
+            </div>
+
+            <!-- Add New Project Button (ONLY visible in Owner Mode) -->
+            <button onclick="openProjectModal()" class="owner-only items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-cuGold text-white dark:text-slate-950 font-semibold text-sm shadow-sm hover:opacity-90 transition-all self-start md:self-auto">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="plus" aria-hidden="true" class="lucide lucide-plus w-4 h-4"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>
+                <span>Add Project</span>
+            </button>
+        </div>
+
+        <!-- Filter Tabs -->
+        <div class="flex flex-wrap items-center gap-2 mb-8 border-b border-slate-200 dark:border-slate-800 pb-4">
+            <button onclick="filterProjects('all')" id="tab-all" class="filter-tab px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-slate-900 text-white dark:bg-cuGold dark:text-slate-950">
+                All Projects (<span id="count-all">2</span>)
+            </button>
+            <button onclick="filterProjects('past')" id="tab-past" class="filter-tab px-4 py-2 rounded-lg text-sm font-medium transition-colors text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                Past Projects (<span id="count-past">1</span>)
+            </button>
+            <button onclick="filterProjects('future')" id="tab-future" class="filter-tab px-4 py-2 rounded-lg text-sm font-medium transition-colors text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                Future &amp; In-Progress (<span id="count-future">1</span>)
+            </button>
+        </div>
+
+        <!-- Projects Grid -->
+        <div id="projects-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <article class="group flex flex-col justify-between rounded-2xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-6 shadow-sm hover:border-cuGold dark:hover:border-cuGold transition-all">
+                        <div>
+                            <div class="flex items-center justify-between gap-2 mb-4">
+                                <span class="px-2.5 py-1 rounded-md border font-mono text-[10px] font-semibold tracking-wider bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20">
+                                    COMPLETED
+                                </span>
+                                <span class="font-mono text-xs text-slate-500 dark:text-slate-400">
+                                    Fall 2026
+                                </span>
+                            </div>
+
+                            <h3 class="text-lg font-bold text-slate-950 dark:text-white group-hover:text-cuGold-dark dark:group-hover:text-cuGold transition-colors leading-snug">
+                                First-Year Engineering Design Expo: Van Mounted Sun Tracking Solar Panel
+                            </h3>
+
+                            <p class="mt-2.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                                Those that live in vans are wanting a better way to get power from their solar panels so we decided to make one that angles toward the sun. To complete this project we used LDR's (light dependent resistors, a DC motor, linear actuator and an arduino uno. We used the LDR's to track which one had the biggest light reading and turned toward the sun. In able to get the project completed I worked on the wiring and coding in order for the motors and LDR's to work in unison.
+                            </p>
+                        </div>
+
+                        <div class="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800/80">
+                            <div class="flex flex-wrap gap-1.5 mb-3">
+                                
+                                    <span class="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-[11px]">
+                                        ITLL Prototyping
+                                    </span>
+                                
+                                    <span class="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-[11px]">
+                                        Laser Cutting
+                                    </span>
+                                
+                                    <span class="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-[11px]">
+                                        CAD
+                                    </span>
+                                
+                                    <span class="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-[11px]">
+                                        Mechanical Design
+                                    </span>
+                                
+                                    <span class="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-[11px]">
+                                        3D Printing
+                                    </span>
+                                
+                            </div>
+
+                            <!-- Owner-Only Project Controls -->
+                            <div class="owner-only-flex hidden items-center justify-between pt-2 text-xs font-mono text-slate-400 border-t border-dashed border-slate-200 dark:border-slate-800 mt-2">
+                                <button onclick="toggleProjectStatus('proj-2')" class="hover:text-slate-900 dark:hover:text-cuGold transition-colors">
+                                    ⇄ Switch to Future
+                                </button>
+                                <div class="flex items-center gap-3">
+                                    <button onclick="openProjectModal('proj-2')" class="hover:text-slate-900 dark:hover:text-white transition-colors">
+                                        Edit
+                                    </button>
+                                    <button onclick="deleteProject('proj-2')" class="hover:text-red-500 transition-colors">
+                                        Delete
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+                
+                    <article class="group flex flex-col justify-between rounded-2xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-6 shadow-sm hover:border-cuGold dark:hover:border-cuGold transition-all">
+                        <div>
+                            <div class="flex items-center justify-between gap-2 mb-4">
+                                <span class="px-2.5 py-1 rounded-md border font-mono text-[10px] font-semibold tracking-wider bg-amber-500/10 text-amber-700 dark:text-cuGold border-amber-500/30">
+                                    FUTURE / IN-PROGRESS
+                                </span>
+                                <span class="font-mono text-xs text-slate-500 dark:text-slate-400">
+                                    Fall 2027
+                                </span>
+                            </div>
+
+                            <h3 class="text-lg font-bold text-slate-950 dark:text-white group-hover:text-cuGold-dark dark:group-hover:text-cuGold transition-colors leading-snug">
+                                Engine Stand
+                            </h3>
+
+                            <p class="mt-2.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                                Using SolidWorks and different machining techniques in order to create a engine stand. Creating it so that it is easier to reach different parts of the engine.
+                            </p>
+                        </div>
+
+                        <div class="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800/80">
+                            <div class="flex flex-wrap gap-1.5 mb-3">
+                                
+                                    <span class="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-[11px]">
+                                        SolidWorks
+                                    </span>
+                                
+                                    <span class="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-[11px]">
+                                        Machining
+                                    </span>
+                                
+                            </div>
+
+                            <!-- Owner-Only Project Controls -->
+                            <div class="owner-only-flex hidden items-center justify-between pt-2 text-xs font-mono text-slate-400 border-t border-dashed border-slate-200 dark:border-slate-800 mt-2">
+                                <button onclick="toggleProjectStatus('proj-6')" class="hover:text-slate-900 dark:hover:text-cuGold transition-colors">
+                                    ⇄ Switch to Past
+                                </button>
+                                <div class="flex items-center gap-3">
+                                    <button onclick="openProjectModal('proj-6')" class="hover:text-slate-900 dark:hover:text-white transition-colors">
+                                        Edit
+                                    </button>
+                                    <button onclick="deleteProject('proj-6')" class="hover:text-red-500 transition-colors">
+                                        Delete
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+                </div>
+    </section>
+
+    <!-- 4. COMPLETE RESUME SECTION -->
+    <section id="resume" class="py-20 sm:py-24 bg-slate-100/70 dark:bg-slate-900/40 border-t border-slate-200/80 dark:border-slate-800/80">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+            <!-- Section Header & Controls -->
+            <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10 no-print">
+                <div>
+                    <div class="font-mono text-xs uppercase tracking-widest text-cuGold-dark dark:text-cuGold font-semibold mb-2">
+                        03 // CURRICULUM VITAE
+                    </div>
+                    <h2 class="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white" data-editable="" data-key="resume-heading">
+                        Resume
+                    </h2>
+                    <p class="mt-2 text-slate-600 dark:text-slate-400 text-sm sm:text-base" data-editable="" data-key="resume-subtitle">
+                        Academic background, CU Boulder Racing involvement, work experience, and core strengths.
+                    </p>
+                </div>
+
+                <!-- Resume Toolbar -->
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <!-- Add Education / Experience Entry (Owner Only) -->
+                    <button onclick="openResumeEntryModal()" class="owner-only items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-cuGold text-slate-900 dark:text-cuGold font-semibold text-sm hover:bg-cuGold-subtle transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="plus" aria-hidden="true" class="lucide lucide-plus w-4 h-4"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>
+                        <span>Add Resume Entry</span>
+                    </button>
+
+                    <!-- Upload/Link External PDF Resume (Owner Only) -->
+                    <label class="owner-only cursor-pointer items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-medium text-sm hover:border-cuGold transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="upload" aria-hidden="true" class="lucide lucide-upload w-4 h-4 text-cuGold-dark dark:text-cuGold"><path d="M12 3v12"></path><path d="m17 8-5-5-5 5"></path><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path></svg>
+                        <span>Attach PDF</span>
+                        <input type="file" id="pdf-upload-input" accept="application/pdf" class="hidden" onchange="handlePdfUpload(event)">
+                    </label>
+
+                    <!-- Print / Save as PDF (Available to everyone) -->
+                    <button onclick="window.print()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-cuGold text-white dark:text-slate-950 font-semibold text-sm shadow-sm hover:opacity-90 transition-all">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="printer" aria-hidden="true" class="lucide lucide-printer w-4 h-4"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"></path><rect x="6" y="14" width="12" height="8" rx="1"></rect></svg>
+                        <span>Print / Save PDF</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Optional Uploaded PDF Banner -->
+            <div id="attached-pdf-banner" class="hidden mb-6 p-4 rounded-xl bg-white dark:bg-slate-900 border border-cuGold/60 flex items-center justify-between gap-4 no-print">
+                <div class="flex items-center gap-3">
+                    <div class="p-2 rounded-lg bg-cuGold-subtle text-cuGold-dark dark:text-cuGold">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="file-check" aria-hidden="true" class="lucide lucide-file-check w-5 h-5"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"></path><path d="M14 2v5a1 1 0 0 0 1 1h5"></path><path d="m9 15 2 2 4-4"></path></svg>
+                    </div>
+                    <div>
+                        <p class="text-sm font-semibold text-slate-900 dark:text-white" id="attached-pdf-name">Resume.pdf</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Official PDF resume copy</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <a id="attached-pdf-link" href="#" target="_blank" download="" class="px-3.5 py-1.5 rounded-lg bg-slate-900 dark:bg-cuGold text-white dark:text-slate-950 text-xs font-semibold">
+                        Download PDF
+                    </a>
+                    <button onclick="removeAttachedPdf()" class="owner-only p-1.5 text-slate-400 hover:text-red-500" title="Remove PDF">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="x" aria-hidden="true" class="lucide lucide-x w-4 h-4"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Printable Resume Sheet -->
+            <div id="resume-printable" class="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-6 sm:p-10 md:p-12 transition-all">
+                <!-- Resume Header -->
+                <div class="border-b-2 border-slate-900 dark:border-cuGold pb-5 mb-7 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                    <div>
+                        <h3 id="res-name" class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-white">Lauren Stonehocker</h3>
+                        <p id="res-tagline" class="text-sm font-medium text-slate-600 dark:text-slate-400 mt-1">Mechanical Engineering Undergraduate | CU Boulder Racing — IC Powertrain</p>
+                    </div>
+                    <div class="text-xs font-mono text-slate-600 dark:text-slate-400 sm:text-right space-y-1">
+                        <div id="res-location">Boulder / Broomfield, CO</div>
+                        <div id="res-phone">(303) 981-1460</div>
+                        <div id="res-email">lkstonehocker@icloud.com</div>
+                    </div>
+                </div>
+
+                <!-- Education Section -->
+                <div class="mb-8">
+                    <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5 mb-4">
+                        <h4 class="font-mono text-xs font-bold uppercase tracking-widest text-slate-900 dark:text-cuGold">
+                            Education
+                        </h4>
+                        <button onclick="openResumeEntryModal('education')" class="owner-only items-center gap-1 px-2 py-0.5 rounded bg-cuGold-subtle text-cuGold-dark dark:text-cuGold font-mono text-[11px] font-semibold">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="plus" aria-hidden="true" class="lucide lucide-plus w-3 h-3"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg> Add Education
+                        </button>
+                    </div>
+                    <div id="resume-education-list" class="space-y-5">
+                <div class="">
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-baseline gap-1">
+                        <div>
+                            <h5 oninput="updateResumeField('education', 0, 'title', this.innerText)" class="font-bold text-slate-900 dark:text-white text-base">
+                                University of Colorado, Boulder
+                            </h5>
+                            
+                                <p oninput="updateResumeField('education', 0, 'org', this.innerText)" class="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                                    Mechanical Engineering Major | CU Boulder Racing Team (IC Powertrain)
+                                </p>
+                            
+                        </div>
+                        <span oninput="updateResumeField('education', 0, 'date', this.innerText)" class="font-mono text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                            Incoming Freshman — Fall of 2026
+                        </span>
+                    </div>
+
+                    <ul class="list-disc list-outside ml-5 mt-2 space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+                        
+                            <li class="relative pr-6">
+                                <span oninput="updateResumeBullet('education', 0, 0, this.innerText)">Pursuing a B.S. in Mechanical Engineering; active member of the CU Boulder Racing Formula SAE IC Powertrain subteam.</span>
+                                <button onclick="deleteResumeBullet('education', 0, 0)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs font-bold">×</button>
+                            </li>
+                        
+                    </ul>
+
+                    <div class="owner-only-flex hidden items-center gap-2 mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px] font-mono">
+                        <button onclick="addResumeBullet('education', 0)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200">+ Bullet</button>
+                        <button onclick="moveResumeEntry('education', 0, -1)" disabled="" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-40">↑</button>
+                        <button onclick="moveResumeEntry('education', 0, 1)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-40">↓</button>
+                        <button onclick="deleteResumeEntry('education', 0)" class="ml-auto text-red-500 hover:underline">Delete Entry</button>
+                    </div>
+                </div>
+            
+                <div class="">
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-baseline gap-1">
+                        <div>
+                            <h5 oninput="updateResumeField('education', 1, 'title', this.innerText)" class="font-bold text-slate-900 dark:text-white text-base">
+                                Holy Family High School
+                            </h5>
+                            
+                                <p oninput="updateResumeField('education', 1, 'org', this.innerText)" class="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                                    Broomfield, CO
+                                </p>
+                            
+                        </div>
+                        <span oninput="updateResumeField('education', 1, 'date', this.innerText)" class="font-mono text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                            Class of 2026
+                        </span>
+                    </div>
+
+                    <ul class="list-disc list-outside ml-5 mt-2 space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+                        
+                            <li class="relative pr-6">
+                                <span oninput="updateResumeBullet('education', 1, 0, this.innerText)">Member of the Varsity Tennis Team (Spring Seasons 2023, 2024, 2025, 2026) — #1 Singles Position (2026 Season); Team Captain (2025, 2026 Seasons).</span>
+                                <button onclick="deleteResumeBullet('education', 1, 0)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs font-bold">×</button>
+                            </li>
+                        
+                            <li class="relative pr-6">
+                                <span oninput="updateResumeBullet('education', 1, 1, this.innerText)">Member of Girls' Volleyball Team (Fall 2022, 2023) — Middle Blocker.</span>
+                                <button onclick="deleteResumeBullet('education', 1, 1)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs font-bold">×</button>
+                            </li>
+                        
+                            <li class="relative pr-6">
+                                <span oninput="updateResumeBullet('education', 1, 2, this.innerText)">School Ambassador Club — Volunteer position; led shadow tours and helped set up school events.</span>
+                                <button onclick="deleteResumeBullet('education', 1, 2)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs font-bold">×</button>
+                            </li>
+                        
+                    </ul>
+
+                    <div class="owner-only-flex hidden items-center gap-2 mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px] font-mono">
+                        <button onclick="addResumeBullet('education', 1)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200">+ Bullet</button>
+                        <button onclick="moveResumeEntry('education', 1, -1)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-40">↑</button>
+                        <button onclick="moveResumeEntry('education', 1, 1)" disabled="" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-40">↓</button>
+                        <button onclick="deleteResumeEntry('education', 1)" class="ml-auto text-red-500 hover:underline">Delete Entry</button>
+                    </div>
+                </div>
+            </div>
+                </div>
+
+                <!-- Experience Section -->
+                <div class="mb-8">
+                    <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5 mb-4">
+                        <h4 class="font-mono text-xs font-bold uppercase tracking-widest text-slate-900 dark:text-cuGold">
+                            Experience
+                        </h4>
+                        <button onclick="openResumeEntryModal('experience')" class="owner-only items-center gap-1 px-2 py-0.5 rounded bg-cuGold-subtle text-cuGold-dark dark:text-cuGold font-mono text-[11px] font-semibold">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="plus" aria-hidden="true" class="lucide lucide-plus w-3 h-3"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg> Add Experience
+                        </button>
+                    </div>
+                    <div id="resume-experience-list" class="space-y-5">
+                <div class="">
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-baseline gap-1">
+                        <div>
+                            <h5 oninput="updateResumeField('experience', 0, 'title', this.innerText)" class="font-bold text-slate-900 dark:text-white text-base">
+                                CU Boulder Racing (Formula SAE) — IC Powertrain Team Member
+                            </h5>
+                            
+                                <p oninput="updateResumeField('experience', 0, 'org', this.innerText)" class="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                                    University of Colorado Boulder | Boulder, CO
+                                </p>
+                            
+                        </div>
+                        <span oninput="updateResumeField('experience', 0, 'date', this.innerText)" class="font-mono text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                            2026 – Present
+                        </span>
+                    </div>
+
+                    <ul class="list-disc list-outside ml-5 mt-2 space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+                        
+                            <li class="relative pr-6">
+                                <span oninput="updateResumeBullet('experience', 0, 0, this.innerText)">Contributing to internal combustion powertrain design, component packaging, and testing for the CU Boulder Formula SAE race vehicle.</span>
+                                <button onclick="deleteResumeBullet('experience', 0, 0)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs font-bold">×</button>
+                            </li>
+                        
+                    </ul>
+
+                    <div class="owner-only-flex hidden items-center gap-2 mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px] font-mono">
+                        <button onclick="addResumeBullet('experience', 0)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200">+ Bullet</button>
+                        <button onclick="moveResumeEntry('experience', 0, -1)" disabled="" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-40">↑</button>
+                        <button onclick="moveResumeEntry('experience', 0, 1)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-40">↓</button>
+                        <button onclick="deleteResumeEntry('experience', 0)" class="ml-auto text-red-500 hover:underline">Delete Entry</button>
+                    </div>
+                </div>
+            
+                <div class="">
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-baseline gap-1">
+                        <div>
+                            <h5 oninput="updateResumeField('experience', 1, 'title', this.innerText)" class="font-bold text-slate-900 dark:text-white text-base">
+                                Tennis Coach I
+                            </h5>
+                            
+                                <p oninput="updateResumeField('experience', 1, 'org', this.innerText)" class="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                                    City and County of Broomfield | Broomfield, CO
+                                </p>
+                            
+                        </div>
+                        <span oninput="updateResumeField('experience', 1, 'date', this.innerText)" class="font-mono text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                            June 2024 – July 2024
+                        </span>
+                    </div>
+
+                    <ul class="list-disc list-outside ml-5 mt-2 space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+                        
+                            <li class="relative pr-6">
+                                <span oninput="updateResumeBullet('experience', 1, 0, this.innerText)">Coached beginning-level tennis lessons to children ages 5 years through adults.</span>
+                                <button onclick="deleteResumeBullet('experience', 1, 0)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs font-bold">×</button>
+                            </li>
+                        
+                            <li class="relative pr-6">
+                                <span oninput="updateResumeBullet('experience', 1, 1, this.innerText)">Supervised weekly team tennis matches for children ages 8–16.</span>
+                                <button onclick="deleteResumeBullet('experience', 1, 1)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs font-bold">×</button>
+                            </li>
+                        
+                            <li class="relative pr-6">
+                                <span oninput="updateResumeBullet('experience', 1, 2, this.innerText)">Responsible for set-up and clean-up at the tennis facilities.</span>
+                                <button onclick="deleteResumeBullet('experience', 1, 2)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs font-bold">×</button>
+                            </li>
+                        
+                    </ul>
+
+                    <div class="owner-only-flex hidden items-center gap-2 mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px] font-mono">
+                        <button onclick="addResumeBullet('experience', 1)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200">+ Bullet</button>
+                        <button onclick="moveResumeEntry('experience', 1, -1)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-40">↑</button>
+                        <button onclick="moveResumeEntry('experience', 1, 1)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-40">↓</button>
+                        <button onclick="deleteResumeEntry('experience', 1)" class="ml-auto text-red-500 hover:underline">Delete Entry</button>
+                    </div>
+                </div>
+            
+                <div class="">
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-baseline gap-1">
+                        <div>
+                            <h5 oninput="updateResumeField('experience', 2, 'title', this.innerText)" class="font-bold text-slate-900 dark:text-white text-base">
+                                USTA Ball Person
+                            </h5>
+                            
+                                <p oninput="updateResumeField('experience', 2, 'org', this.innerText)" class="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                                    U.S. Open Tennis Tournament | NYC, NY
+                                </p>
+                            
+                        </div>
+                        <span oninput="updateResumeField('experience', 2, 'date', this.innerText)" class="font-mono text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                            August 2023 – Sept. 2023
+                        </span>
+                    </div>
+
+                    <ul class="list-disc list-outside ml-5 mt-2 space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+                        
+                            <li class="relative pr-6">
+                                <span oninput="updateResumeBullet('experience', 2, 0, this.innerText)">Ensured a smooth, uninterrupted flow of the game while supporting players' needs including collecting balls, rolling them back to positions, assisting with towel changes, and assisting with shade umbrellas.</span>
+                                <button onclick="deleteResumeBullet('experience', 2, 0)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs font-bold">×</button>
+                            </li>
+                        
+                            <li class="relative pr-6">
+                                <span oninput="updateResumeBullet('experience', 2, 1, this.innerText)">Worked smoothly with diverse groups of people in teams that changed daily.</span>
+                                <button onclick="deleteResumeBullet('experience', 2, 1)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs font-bold">×</button>
+                            </li>
+                        
+                    </ul>
+
+                    <div class="owner-only-flex hidden items-center gap-2 mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px] font-mono">
+                        <button onclick="addResumeBullet('experience', 2)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200">+ Bullet</button>
+                        <button onclick="moveResumeEntry('experience', 2, -1)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-40">↑</button>
+                        <button onclick="moveResumeEntry('experience', 2, 1)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-40">↓</button>
+                        <button onclick="deleteResumeEntry('experience', 2)" class="ml-auto text-red-500 hover:underline">Delete Entry</button>
+                    </div>
+                </div>
+            
+                <div class="">
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-baseline gap-1">
+                        <div>
+                            <h5 oninput="updateResumeField('experience', 3, 'title', this.innerText)" class="font-bold text-slate-900 dark:text-white text-base">
+                                Volunteer — Youth Tennis Camp
+                            </h5>
+                            
+                                <p oninput="updateResumeField('experience', 3, 'org', this.innerText)" class="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                                    Holy Family High School Youth Tennis Camp | Broomfield, CO
+                                </p>
+                            
+                        </div>
+                        <span oninput="updateResumeField('experience', 3, 'date', this.innerText)" class="font-mono text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                            June 2022, 2023, 2024, 2025
+                        </span>
+                    </div>
+
+                    <ul class="list-disc list-outside ml-5 mt-2 space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+                        
+                            <li class="relative pr-6">
+                                <span oninput="updateResumeBullet('experience', 3, 0, this.innerText)">Led tennis drills for ages 10–14 years old and organized team scrimmages.</span>
+                                <button onclick="deleteResumeBullet('experience', 3, 0)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs font-bold">×</button>
+                            </li>
+                        
+                            <li class="relative pr-6">
+                                <span oninput="updateResumeBullet('experience', 3, 1, this.innerText)">Worked with three head coaches and other high school volunteers to educate kids on tennis etiquette.</span>
+                                <button onclick="deleteResumeBullet('experience', 3, 1)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs font-bold">×</button>
+                            </li>
+                        
+                    </ul>
+
+                    <div class="owner-only-flex hidden items-center gap-2 mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px] font-mono">
+                        <button onclick="addResumeBullet('experience', 3)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200">+ Bullet</button>
+                        <button onclick="moveResumeEntry('experience', 3, -1)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-40">↑</button>
+                        <button onclick="moveResumeEntry('experience', 3, 1)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-40">↓</button>
+                        <button onclick="deleteResumeEntry('experience', 3)" class="ml-auto text-red-500 hover:underline">Delete Entry</button>
+                    </div>
+                </div>
+            
+                <div class="">
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-baseline gap-1">
+                        <div>
+                            <h5 oninput="updateResumeField('experience', 4, 'title', this.innerText)" class="font-bold text-slate-900 dark:text-white text-base">
+                                Volunteer
+                            </h5>
+                            
+                                <p oninput="updateResumeField('experience', 4, 'org', this.innerText)" class="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                                    Big Waves Inc. | Broomfield, CO
+                                </p>
+                            
+                        </div>
+                        <span oninput="updateResumeField('experience', 4, 'date', this.innerText)" class="font-mono text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                            Aug 2019 – Present
+                        </span>
+                    </div>
+
+                    <ul class="list-disc list-outside ml-5 mt-2 space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+                        
+                            <li class="relative pr-6">
+                                <span oninput="updateResumeBullet('experience', 4, 0, this.innerText)">Helped label and prepare gun locks to mail to organization supporters.</span>
+                                <button onclick="deleteResumeBullet('experience', 4, 0)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs font-bold">×</button>
+                            </li>
+                        
+                            <li class="relative pr-6">
+                                <span oninput="updateResumeBullet('experience', 4, 1, this.innerText)">Organized and wrapped silent auction items for annual golf tournament and online auction.</span>
+                                <button onclick="deleteResumeBullet('experience', 4, 1)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs font-bold">×</button>
+                            </li>
+                        
+                            <li class="relative pr-6">
+                                <span oninput="updateResumeBullet('experience', 4, 2, this.innerText)">Stuffed and addressed Christmas cards for organization.</span>
+                                <button onclick="deleteResumeBullet('experience', 4, 2)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs font-bold">×</button>
+                            </li>
+                        
+                    </ul>
+
+                    <div class="owner-only-flex hidden items-center gap-2 mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px] font-mono">
+                        <button onclick="addResumeBullet('experience', 4)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200">+ Bullet</button>
+                        <button onclick="moveResumeEntry('experience', 4, -1)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-40">↑</button>
+                        <button onclick="moveResumeEntry('experience', 4, 1)" disabled="" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-40">↓</button>
+                        <button onclick="deleteResumeEntry('experience', 4)" class="ml-auto text-red-500 hover:underline">Delete Entry</button>
+                    </div>
+                </div>
+            </div>
+                </div>
+
+                <!-- Skills Section -->
+                <div>
+                    <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5 mb-4">
+                        <h4 class="font-mono text-xs font-bold uppercase tracking-widest text-slate-900 dark:text-cuGold">
+                            Skills &amp; Strengths
+                        </h4>
+                        <button onclick="addSkillGroup()" class="owner-only items-center gap-1 px-2 py-0.5 rounded bg-cuGold-subtle text-cuGold-dark dark:text-cuGold font-mono text-[11px] font-semibold">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="plus" aria-hidden="true" class="lucide lucide-plus w-3 h-3"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg> Add Skill Category
+                        </button>
+                    </div>
+                    <div id="resume-skills-list" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div class="">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <h5 oninput="updateResumeSkillCat(0, this.innerText)" class="font-bold text-slate-900 dark:text-white text-sm">
+                            Engineering &amp; Technical
+                        </h5>
+                        <div class="owner-only items-center gap-1">
+                            <button onclick="addResumeSkillTag(0)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-[10px]">+ Skill</button>
+                            <button onclick="deleteResumeSkillCat(0)" class="px-1.5 py-0.5 rounded text-red-500 font-mono text-xs">×</button>
+                        </div>
+                    </div>
+                    <ul class="list-disc list-outside ml-5 space-y-1 text-sm text-slate-700 dark:text-slate-300">
+                        
+                            <li class="relative pr-5">
+                                <span oninput="updateResumeSkillTag(0, 0, this.innerText)">IC Powertrain Systems</span>
+                                <button onclick="deleteResumeSkillTag(0, 0)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs">×</button>
+                            </li>
+                        
+                            <li class="relative pr-5">
+                                <span oninput="updateResumeSkillTag(0, 1, this.innerText)">SolidWorks / 3D CAD</span>
+                                <button onclick="deleteResumeSkillTag(0, 1)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs">×</button>
+                            </li>
+                        
+                            <li class="relative pr-5">
+                                <span oninput="updateResumeSkillTag(0, 2, this.innerText)">Machine Shop &amp; Prototyping</span>
+                                <button onclick="deleteResumeSkillTag(0, 2)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs">×</button>
+                            </li>
+                        
+                            <li class="relative pr-5">
+                                <span oninput="updateResumeSkillTag(0, 3, this.innerText)">Data Acquisition</span>
+                                <button onclick="deleteResumeSkillTag(0, 3)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs">×</button>
+                            </li>
+                        
+                    </ul>
+                </div>
+            
+                <div class="">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <h5 oninput="updateResumeSkillCat(1, this.innerText)" class="font-bold text-slate-900 dark:text-white text-sm">
+                            Core Strengths &amp; Leadership
+                        </h5>
+                        <div class="owner-only items-center gap-1">
+                            <button onclick="addResumeSkillTag(1)" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-[10px]">+ Skill</button>
+                            <button onclick="deleteResumeSkillCat(1)" class="px-1.5 py-0.5 rounded text-red-500 font-mono text-xs">×</button>
+                        </div>
+                    </div>
+                    <ul class="list-disc list-outside ml-5 space-y-1 text-sm text-slate-700 dark:text-slate-300">
+                        
+                            <li class="relative pr-5">
+                                <span oninput="updateResumeSkillTag(1, 0, this.innerText)">Quick learner and good at following instructions</span>
+                                <button onclick="deleteResumeSkillTag(1, 0)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs">×</button>
+                            </li>
+                        
+                            <li class="relative pr-5">
+                                <span oninput="updateResumeSkillTag(1, 1, this.innerText)">Team player who thrives in teamwork situations</span>
+                                <button onclick="deleteResumeSkillTag(1, 1)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs">×</button>
+                            </li>
+                        
+                            <li class="relative pr-5">
+                                <span oninput="updateResumeSkillTag(1, 2, this.innerText)">Responsible, reliable, and well mannered</span>
+                                <button onclick="deleteResumeSkillTag(1, 2)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs">×</button>
+                            </li>
+                        
+                            <li class="relative pr-5">
+                                <span oninput="updateResumeSkillTag(1, 3, this.innerText)">Outgoing, hardworking, and energetic with good listening skills</span>
+                                <button onclick="deleteResumeSkillTag(1, 3)" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs">×</button>
+                            </li>
+                        
+                    </ul>
+                </div>
+            </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 5. CONTACT / FOOTER SECTION -->
+    <footer id="contact" class="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0D10] py-16 no-print">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-8 pb-12 border-b border-slate-200 dark:border-slate-800">
+                <div>
+                    <div class="font-mono text-xs uppercase tracking-widest text-cuGold-dark dark:text-cuGold font-semibold mb-2">
+                        04 // GET IN TOUCH
+                    </div>
+                    <h2 class="text-2xl sm:text-3xl font-bold text-slate-950 dark:text-white" data-editable="" data-key="contact-heading">
+                        Let's Connect
+                    </h2>
+                    <p class="mt-2 text-slate-600 dark:text-slate-400 text-sm sm:text-base max-w-lg" data-editable="" data-key="contact-sub">
+                        Open to mechanical engineering internships, Formula SAE collaborations, and engineering project discussions.
+                    </p>
+                </div>
+
+                <!-- Contact Buttons -->
+                <div class="flex flex-wrap items-center gap-3">
+                    <button onclick="copyEmail()" class="inline-flex items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 dark:bg-cuGold text-white dark:text-slate-950 font-semibold text-sm hover:opacity-90 transition-all">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="copy" aria-hidden="true" class="lucide lucide-copy w-4 h-4"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+                        <span id="footer-email-text">lkstonehocker@icloud.com</span>
+                    </button>
+
+                    <button onclick="copyPhone()" class="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-medium text-sm hover:border-cuGold transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="phone" aria-hidden="true" class="lucide lucide-phone w-4 h-4 text-cuGold-dark dark:text-cuGold"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384"></path></svg>
+                        <span id="footer-phone-text">(303) 981-1460</span>
+                    </button>
+
+                    <a href="https://www.linkedin.com" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-medium text-sm hover:border-cuGold transition-colors">
+                        <i data-lucide="linkedin" class="w-4 h-4 text-cuGold-dark dark:text-cuGold"></i>
+                        <span>LinkedIn</span>
+                    </a>
+                </div>
+            </div>
+
+            <div class="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400 font-mono">
+                <p>© <span id="current-year">2026</span> Lauren Stonehocker. Mechanical Engineering — CU Boulder.</p>
+                <div class="flex items-center gap-4">
+                    <span id="footer-location-text">Boulder / Broomfield, CO</span>
+                    <!-- Discreet Owner Mode Trigger -->
+                    <button id="owner-trigger-btn" onclick="handleOwnerTrigger()" class="inline-flex items-center gap-1.5 text-slate-400 hover:text-slate-800 dark:hover:text-cuGold transition-colors" title="Owner Access (Ctrl+E)">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="lock" aria-hidden="true" id="owner-lock-icon" class="lucide lucide-unlock lucide-lock w-3.5 h-3.5"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>
+                        <span id="owner-trigger-label">Owner</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- FLOATING OWNER EDIT MODE TOOLBAR (Hidden in Visitor View) -->
+    <div id="owner-toolbar" class="owner-only-flex hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[95%] max-w-4xl bg-slate-900/95 text-white backdrop-blur-md border border-cuGold/50 rounded-2xl px-4 py-3 shadow-2xl items-center justify-between gap-3 no-print">
+        <div class="flex items-center gap-2.5">
+            <span class="flex h-2.5 w-2.5 rounded-full bg-cuGold animate-pulse"></span>
+            <div class="text-xs font-mono">
+                <span class="font-bold text-cuGold">OWNER EDIT MODE</span>
+                <span class="hidden sm:inline text-slate-300 ml-2">Click any outlined text to edit directly</span>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <button onclick="openPinSettingsModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-200 border border-slate-700 transition-colors">
+                Change PIN
+            </button>
+            <button onclick="resetAllDefaults()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-red-950/70 text-xs font-mono text-slate-300 hover:text-red-300 border border-slate-700 transition-colors">
+                Reset
+            </button>
+            <button onclick="exportPortfolioHTML()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-cuGold text-slate-950 text-xs font-mono font-bold hover:bg-cuGold-light transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="download" aria-hidden="true" class="lucide lucide-download w-3.5 h-3.5"><path d="M12 15V3"></path><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m7 10 5 5 5-5"></path></svg>
+                <span>Export Clean Site</span>
+            </button>
+            <button onclick="exitOwnerMode()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-mono font-semibold text-white transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="eye" aria-hidden="true" class="lucide lucide-eye w-3.5 h-3.5"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                <span>Visitor View</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- OWNER PIN UNLOCK MODAL -->
+    <div id="pin-modal" class="fixed inset-0 z-50 items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 no-print hidden">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+                <div class="flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="shield-check" aria-hidden="true" class="lucide lucide-shield-check w-5 h-5 text-cuGold-dark dark:text-cuGold"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path></svg>
+                    <h3 class="text-base font-bold text-slate-950 dark:text-white">Owner Edit Access</h3>
+                </div>
+                <button onclick="closePinModal()" class="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="x" aria-hidden="true" class="lucide lucide-x w-5 h-5"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+                </button>
+            </div>
+
+            <form onsubmit="verifyOwnerPin(event)" class="mt-4 space-y-4">
+                <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Enter your owner PIN to unlock inline text editing, add/remove projects, and update your resume.
+                    <span class="block mt-1 font-mono text-[11px] text-cuGold-dark dark:text-cuGold">(Default PIN: 1234 — you can change this anytime)</span>
+                </p>
+
+                <div>
+                    <input type="password" id="owner-pin-input" inputmode="numeric" maxlength="12" required="" placeholder="Enter PIN" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-center font-mono text-lg tracking-widest text-slate-900 dark:text-white focus:outline-none focus:border-cuGold">
+                    <p id="pin-error-msg" class="hidden text-xs text-red-500 mt-1.5 text-center font-medium">Incorrect PIN. Please try again.</p>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2">
+                    <button type="button" onclick="closePinModal()" class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">
+                        Cancel
+                    </button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-slate-900 dark:bg-cuGold text-white dark:text-slate-950 text-xs font-semibold">
+                        Unlock Editor
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- CHANGE PIN MODAL -->
+    <div id="change-pin-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 no-print">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+                <h3 class="text-base font-bold text-slate-950 dark:text-white">Set New Owner PIN</h3>
+                <button onclick="closePinSettingsModal()" class="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="x" aria-hidden="true" class="lucide lucide-x w-5 h-5"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+                </button>
+            </div>
+            <form onsubmit="saveNewPin(event)" class="mt-4 space-y-4">
+                <p class="text-xs text-slate-600 dark:text-slate-400">
+                    Choose a custom PIN. When you click <strong>Export Clean Site</strong>, this new PIN is saved inside your HTML file.
+                </p>
+                <input type="password" id="new-pin-input" minlength="4" maxlength="12" required="" placeholder="New PIN (min 4 chars)" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-center font-mono text-base tracking-widest text-slate-900 dark:text-white focus:outline-none focus:border-cuGold">
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="closePinSettingsModal()" class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium">Cancel</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-slate-900 dark:bg-cuGold text-white dark:text-slate-950 text-xs font-semibold">Save PIN</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ADD / EDIT PROJECT MODAL -->
+    <div id="project-modal" class="fixed inset-0 z-50 items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 no-print hidden">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 sm:p-7 shadow-2xl transform transition-all">
+            <div class="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
+                <h3 id="modal-title" class="text-lg font-bold text-slate-950 dark:text-white">Edit Engineering Project</h3>
+                <button onclick="closeProjectModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="x" aria-hidden="true" class="lucide lucide-x w-5 h-5"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+                </button>
+            </div>
+
+            <form id="project-form" onsubmit="saveProject(event)" class="mt-5 space-y-4">
+                <input type="hidden" id="project-id" value="proj-6">
+
+                <div>
+                    <label class="block text-xs font-mono uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">Project Title *</label>
+                    <input type="text" id="project-title" required="" placeholder="e.g., FSAE Intake Plenum Flow Optimization" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-cuGold">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-mono uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">Status *</label>
+                        <select id="project-status" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-cuGold">
+                            <option value="past">Past Project (Completed)</option>
+                            <option value="future">Future / In-Progress Project</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-mono uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">Timeline / Semester</label>
+                        <input type="text" id="project-date" placeholder="e.g., Fall 2026 or Spring 2027" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-cuGold">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-mono uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">Description *</label>
+                    <textarea id="project-desc" rows="3" required="" placeholder="Describe the engineering problem, your role, CAD/fabrication tools used, and outcomes or goals..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-cuGold"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-mono uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">Tags (Comma Separated)</label>
+                    <input type="text" id="project-tags" placeholder="e.g., SolidWorks, IC Powertrain, Thermodynamics, 3D Printing" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-cuGold">
+                </div>
+
+                <div class="pt-3 flex items-center justify-end gap-3 border-t border-slate-200 dark:border-slate-800">
+                    <button type="button" onclick="closeProjectModal()" class="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-300">
+                        Cancel
+                    </button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-cuGold text-white dark:text-slate-950 text-sm font-semibold shadow-sm hover:opacity-90">
+                        Save Project
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ADD RESUME ENTRY MODAL -->
+    <div id="resume-entry-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 no-print">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+                <h3 class="text-base font-bold text-slate-950 dark:text-white">Add Resume Entry</h3>
+                <button onclick="closeResumeEntryModal()" class="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="x" aria-hidden="true" class="lucide lucide-x w-5 h-5"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+                </button>
+            </div>
+            <form onsubmit="submitResumeEntry(event)" class="mt-4 space-y-3.5">
+                <div>
+                    <label class="block font-mono text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1">Section *</label>
+                    <select id="res-entry-section" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-cuGold">
+                        <option value="experience">Experience</option>
+                        <option value="education">Education</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-mono text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1">Role / Institution *</label>
+                    <input type="text" id="res-entry-title" required="" placeholder="e.g., Mechanical Engineering Intern — Company Name" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-cuGold">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-mono text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1">Organization / Location</label>
+                        <input type="text" id="res-entry-org" placeholder="e.g., Boulder, CO" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-cuGold">
+                    </div>
+                    <div>
+                        <label class="block font-mono text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1">Dates *</label>
+                        <input type="text" id="res-entry-date" required="" placeholder="e.g., May 2027 – Aug 2027" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-cuGold">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-mono text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1">Initial Bullet Point</label>
+                    <textarea id="res-entry-bullet" rows="2" placeholder="Describe your responsibilities, tools used, or achievements..." class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-cuGold"></textarea>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeResumeEntryModal()" class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">Cancel</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-slate-900 dark:bg-cuGold text-white dark:text-slate-950 text-xs font-semibold">Add Entry</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- EMBEDDED DEFAULT DATA (Updated automatically on Export Clean Site) -->
+    <script id="portfolio-embedded-data" type="application/json">
+{
+    "ownerPin": "1234",
+    "staticText": {
+        "hero-bio-extra": "<br>",
+        "tk-1-title": "Communication"
+    },
+    "projects": [
+        {
+            "id": "proj-2",
+            "title": "First-Year Engineering Design Expo: Van Mounted Sun Tracking Solar Panel",
+            "status": "past",
+            "date": "Fall 2026",
+            "description": "Those that live in vans are wanting a better way to get power from their solar panels so we decided to make one that angles toward the sun. To complete this project we used LDR's (light dependent resistors, a DC motor, linear actuator and an arduino uno. We used the LDR's to track which one had the biggest light reading and turned toward the sun. In able to get the project completed I worked on the wiring and coding in order for the motors and LDR's to work in unison.",
+            "tags": [
+                "ITLL Prototyping",
+                "Laser Cutting",
+                "CAD",
+                "Mechanical Design",
+                "3D Printing"
+            ]
+        },
+        {
+            "id": "proj-6",
+            "title": "Engine Stand",
+            "status": "future",
+            "date": "Fall 2027",
+            "description": "Using SolidWorks and different machining techniques in order to create a engine stand. Creating it so that it is easier to reach different parts of the engine.",
+            "tags": [
+                "SolidWorks",
+                "Machining"
+            ]
+        }
+    ],
+    "resume": {
+        "header": {
+            "name": "Lauren Stonehocker",
+            "tagline": "Mechanical Engineering Undergraduate | CU Boulder Racing — IC Powertrain",
+            "location": "Boulder / Broomfield, CO",
+            "phone": "(303) 981-1460",
+            "email": "lkstonehocker@icloud.com"
+        },
+        "education": [
+            {
+                "id": "edu-1",
+                "title": "University of Colorado, Boulder",
+                "org": "Mechanical Engineering Major | CU Boulder Racing Team (IC Powertrain)",
+                "date": "Incoming Freshman — Fall of 2026",
+                "bullets": [
+                    "Pursuing a B.S. in Mechanical Engineering; active member of the CU Boulder Racing Formula SAE IC Powertrain subteam."
+                ]
+            },
+            {
+                "id": "edu-2",
+                "title": "Holy Family High School",
+                "org": "Broomfield, CO",
+                "date": "Class of 2026",
+                "bullets": [
+                    "Member of the Varsity Tennis Team (Spring Seasons 2023, 2024, 2025, 2026) — #1 Singles Position (2026 Season); Team Captain (2025, 2026 Seasons).",
+                    "Member of Girls' Volleyball Team (Fall 2022, 2023) — Middle Blocker.",
+                    "School Ambassador Club — Volunteer position; led shadow tours and helped set up school events."
+                ]
+            }
+        ],
+        "experience": [
+            {
+                "id": "exp-1",
+                "title": "CU Boulder Racing (Formula SAE) — IC Powertrain Team Member",
+                "org": "University of Colorado Boulder | Boulder, CO",
+                "date": "2026 – Present",
+                "bullets": [
+                    "Contributing to internal combustion powertrain design, component packaging, and testing for the CU Boulder Formula SAE race vehicle."
+                ]
+            },
+            {
+                "id": "exp-2",
+                "title": "Tennis Coach I",
+                "org": "City and County of Broomfield | Broomfield, CO",
+                "date": "June 2024 – July 2024",
+                "bullets": [
+                    "Coached beginning-level tennis lessons to children ages 5 years through adults.",
+                    "Supervised weekly team tennis matches for children ages 8–16.",
+                    "Responsible for set-up and clean-up at the tennis facilities."
+                ]
+            },
+            {
+                "id": "exp-3",
+                "title": "USTA Ball Person",
+                "org": "U.S. Open Tennis Tournament | NYC, NY",
+                "date": "August 2023 – Sept. 2023",
+                "bullets": [
+                    "Ensured a smooth, uninterrupted flow of the game while supporting players' needs including collecting balls, rolling them back to positions, assisting with towel changes, and assisting with shade umbrellas.",
+                    "Worked smoothly with diverse groups of people in teams that changed daily."
+                ]
+            },
+            {
+                "id": "exp-4",
+                "title": "Volunteer — Youth Tennis Camp",
+                "org": "Holy Family High School Youth Tennis Camp | Broomfield, CO",
+                "date": "June 2022, 2023, 2024, 2025",
+                "bullets": [
+                    "Led tennis drills for ages 10–14 years old and organized team scrimmages.",
+                    "Worked with three head coaches and other high school volunteers to educate kids on tennis etiquette."
+                ]
+            },
+            {
+                "id": "exp-5",
+                "title": "Volunteer",
+                "org": "Big Waves Inc. | Broomfield, CO",
+                "date": "Aug 2019 – Present",
+                "bullets": [
+                    "Helped label and prepare gun locks to mail to organization supporters.",
+                    "Organized and wrapped silent auction items for annual golf tournament and online auction.",
+                    "Stuffed and addressed Christmas cards for organization."
+                ]
+            }
+        ],
+        "skills": [
+            {
+                "id": "skill-1",
+                "category": "Engineering & Technical",
+                "tags": [
+                    "IC Powertrain Systems",
+                    "SolidWorks / 3D CAD",
+                    "Machine Shop & Prototyping",
+                    "Data Acquisition"
+                ]
+            },
+            {
+                "id": "skill-2",
+                "category": "Core Strengths & Leadership",
+                "tags": [
+                    "Quick learner and good at following instructions",
+                    "Team player who thrives in teamwork situations",
+                    "Responsible, reliable, and well mannered",
+                    "Outgoing, hardworking, and energetic with good listening skills"
+                ]
+            }
+        ]
+    }
+}
+    </script>
+
+    <script>
+        // ==========================================
+        // 1. STATE MANAGEMENT
+        // ==========================================
+        const STORAGE_KEY = 'lauren_full_portfolio_v2';
+        let appState = null;
+        let currentFilter = 'all';
+        let isOwnerMode = false;
+
+        function getEmbeddedDefaults() {
+            try {
+                return JSON.parse(document.getElementById('portfolio-embedded-data').textContent);
+            } catch (e) {
+                console.error('Failed to parse embedded portfolio data', e);
+                return null;
+            }
+        }
+
+        function loadState() {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) {
+                try {
+                    appState = JSON.parse(saved);
+                    return;
+                } catch (e) {
+                    console.warn('Invalid saved state, reverting to defaults');
+                }
+            }
+            appState = getEmbeddedDefaults();
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (e) {
+                console.error('Error saving state', e);
+            }
+        }
+
+        // ==========================================
+        // 2. INITIALIZATION ON DOM LOAD
+        // ==========================================
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('current-year').textContent = new Date().getFullYear();
+
+            initTheme();
+            loadState();
+            applyStaticText();
+            renderProjects();
+            renderResume();
+            syncContactDisplay();
+            lucide.createIcons();
+
+            // Keyboard shortcut Ctrl+E / Cmd+E to toggle Owner Edit Mode
+            document.addEventListener('keydown', (e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e') {
+                    e.preventDefault();
+                    handleOwnerTrigger();
+                }
+            });
+
+            // Mobile Menu Toggle
+            const mobileBtn = document.getElementById('mobile-menu-btn');
+            const mobileMenu = document.getElementById('mobile-menu');
+            mobileBtn.addEventListener('click', () => {
+                mobileMenu.classList.toggle('hidden');
+            });
+            mobileMenu.querySelectorAll('a').forEach(link => {
+                link.addEventListener('click', () => mobileMenu.classList.add('hidden'));
+            });
+        });
+
+        // ==========================================
+        // 3. OWNER MODE & INLINE EDITING
+        // ==========================================
+        function handleOwnerTrigger() {
+            if (isOwnerMode) {
+                exitOwnerMode();
+            } else {
+                document.getElementById('pin-error-msg').classList.add('hidden');
+                document.getElementById('owner-pin-input').value = '';
+                const modal = document.getElementById('pin-modal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                setTimeout(() => document.getElementById('owner-pin-input').focus(), 50);
+            }
+        }
+
+        function closePinModal() {
+            const modal = document.getElementById('pin-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function verifyOwnerPin(e) {
+            e.preventDefault();
+            const entered = document.getElementById('owner-pin-input').value.trim();
+            const currentPin = appState.ownerPin || '1234';
+            if (entered === currentPin) {
+                closePinModal();
+                enterOwnerMode();
+            } else {
+                document.getElementById('pin-error-msg').classList.remove('hidden');
+            }
+        }
+
+        function enterOwnerMode() {
+            isOwnerMode = true;
+            document.body.classList.add('owner-mode');
+
+            // Enable inline editing on static [data-editable] elements
+            document.querySelectorAll('[data-editable]').forEach(el => {
+                el.setAttribute('contenteditable', 'true');
+                el.addEventListener('input', handleStaticTextEdit);
+            });
+
+            document.getElementById('owner-trigger-label').textContent = 'Owner Active';
+            document.getElementById('owner-lock-icon').setAttribute('data-lucide', 'unlock');
+
+            renderProjects();
+            renderResume();
+            lucide.createIcons();
+            showToast('Owner Edit Mode unlocked — click any text to edit');
+        }
+
+        function exitOwnerMode() {
+            saveState();
+            isOwnerMode = false;
+            document.body.classList.remove('owner-mode');
+
+            document.querySelectorAll('[data-editable]').forEach(el => {
+                el.removeAttribute('contenteditable');
+                el.removeEventListener('input', handleStaticTextEdit);
+            });
+
+            document.getElementById('owner-trigger-label').textContent = 'Owner';
+            document.getElementById('owner-lock-icon').setAttribute('data-lucide', 'lock');
+
+            renderProjects();
+            renderResume();
+            lucide.createIcons();
+            showToast('Switched to Visitor View');
+        }
+
+        function handleStaticTextEdit(e) {
+            const key = e.target.getAttribute('data-key');
+            if (key) {
+                if (!appState.staticText) appState.staticText = {};
+                appState.staticText[key] = e.target.innerHTML;
+                saveState();
+            }
+        }
+
+        function applyStaticText() {
+            if (!appState.staticText) return;
+            document.querySelectorAll('[data-editable]').forEach(el => {
+                const key = el.getAttribute('data-key');
+                if (key && appState.staticText[key] !== undefined) {
+                    el.innerHTML = appState.staticText[key];
+                }
+            });
+        }
+
+        function openPinSettingsModal() {
+            document.getElementById('new-pin-input').value = '';
+            const modal = document.getElementById('change-pin-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => document.getElementById('new-pin-input').focus(), 50);
+        }
+
+        function closePinSettingsModal() {
+            const modal = document.getElementById('change-pin-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveNewPin(e) {
+            e.preventDefault();
+            const newPin = document.getElementById('new-pin-input').value.trim();
+            if (newPin.length >= 4) {
+                appState.ownerPin = newPin;
+                saveState();
+                closePinSettingsModal();
+                showToast('Owner PIN updated');
+            }
+        }
+
+        function resetAllDefaults() {
+            localStorage.removeItem(STORAGE_KEY);
+            localStorage.removeItem('lauren_portfolio_pdf');
+            appState = getEmbeddedDefaults();
+            location.reload();
+        }
+
+        // ==========================================
+        // 4. PROJECTS RENDERING & CRUD
+        // ==========================================
+        function filterProjects(status) {
+            currentFilter = status;
+            document.querySelectorAll('.filter-tab').forEach(tab => {
+                tab.className = 'filter-tab px-4 py-2 rounded-lg text-sm font-medium transition-colors text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800';
+            });
+            const activeTab = document.getElementById(`tab-${status}`);
+            if (activeTab) {
+                activeTab.className = 'filter-tab px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-slate-900 text-white dark:bg-cuGold dark:text-slate-950';
+            }
+            renderProjects();
+            lucide.createIcons();
+        }
+
+        function renderProjects() {
+            const grid = document.getElementById('projects-grid');
+            const projects = appState.projects || [];
+            const pastCount = projects.filter(p => p.status === 'past').length;
+            const futureCount = projects.filter(p => p.status === 'future').length;
+
+            document.getElementById('count-all').textContent = projects.length;
+            document.getElementById('count-past').textContent = pastCount;
+            document.getElementById('count-future').textContent = futureCount;
+
+            const filtered = currentFilter === 'all'
+                ? projects
+                : projects.filter(p => p.status === currentFilter);
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full py-12 text-center border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl">
+                        <p class="text-slate-500 dark:text-slate-400 text-sm">No projects in this category yet.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            grid.innerHTML = filtered.map(proj => {
+                const isPast = proj.status === 'past';
+                const badgeClass = isPast
+                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20'
+                    : 'bg-amber-500/10 text-amber-700 dark:text-cuGold border-amber-500/30';
+                const badgeLabel = isPast ? 'COMPLETED' : 'FUTURE / IN-PROGRESS';
+
+                return `
+                    <article class="group flex flex-col justify-between rounded-2xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-6 shadow-sm hover:border-cuGold dark:hover:border-cuGold transition-all">
+                        <div>
+                            <div class="flex items-center justify-between gap-2 mb-4">
+                                <span class="px-2.5 py-1 rounded-md border font-mono text-[10px] font-semibold tracking-wider ${badgeClass}">
+                                    ${badgeLabel}
+                                </span>
+                                <span class="font-mono text-xs text-slate-500 dark:text-slate-400">
+                                    ${escapeHtml(proj.date || '')}
+                                </span>
+                            </div>
+
+                            <h3 class="text-lg font-bold text-slate-950 dark:text-white group-hover:text-cuGold-dark dark:group-hover:text-cuGold transition-colors leading-snug">
+                                ${escapeHtml(proj.title)}
+                            </h3>
+
+                            <p class="mt-2.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                                ${escapeHtml(proj.description)}
+                            </p>
+                        </div>
+
+                        <div class="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800/80">
+                            <div class="flex flex-wrap gap-1.5 mb-3">
+                                ${(proj.tags || []).map(tag => `
+                                    <span class="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-[11px]">
+                                        ${escapeHtml(tag)}
+                                    </span>
+                                `).join('')}
+                            </div>
+
+                            <!-- Owner-Only Project Controls -->
+                            <div class="owner-only-flex hidden items-center justify-between pt-2 text-xs font-mono text-slate-400 border-t border-dashed border-slate-200 dark:border-slate-800 mt-2">
+                                <button onclick="toggleProjectStatus('${proj.id}')" class="hover:text-slate-900 dark:hover:text-cuGold transition-colors">
+                                    ⇄ Switch to ${isPast ? 'Future' : 'Past'}
+                                </button>
+                                <div class="flex items-center gap-3">
+                                    <button onclick="openProjectModal('${proj.id}')" class="hover:text-slate-900 dark:hover:text-white transition-colors">
+                                        Edit
+                                    </button>
+                                    <button onclick="deleteProject('${proj.id}')" class="hover:text-red-500 transition-colors">
+                                        Delete
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+        }
+
+        function openProjectModal(projectId = null) {
+            if (!isOwnerMode) return;
+            const modal = document.getElementById('project-modal');
+            const titleEl = document.getElementById('modal-title');
+            const form = document.getElementById('project-form');
+
+            if (projectId) {
+                const proj = appState.projects.find(p => p.id === projectId);
+                if (!proj) return;
+                titleEl.textContent = 'Edit Engineering Project';
+                document.getElementById('project-id').value = proj.id;
+                document.getElementById('project-title').value = proj.title;
+                document.getElementById('project-status').value = proj.status;
+                document.getElementById('project-date').value = proj.date || '';
+                document.getElementById('project-desc').value = proj.description;
+                document.getElementById('project-tags').value = (proj.tags || []).join(', ');
+            } else {
+                titleEl.textContent = 'Add Engineering Project';
+                form.reset();
+                document.getElementById('project-id').value = '';
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeProjectModal() {
+            const modal = document.getElementById('project-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveProject(e) {
+            e.preventDefault();
+            const id = document.getElementById('project-id').value;
+            const title = document.getElementById('project-title').value.trim();
+            const status = document.getElementById('project-status').value;
+            const date = document.getElementById('project-date').value.trim();
+            const description = document.getElementById('project-desc').value.trim();
+            const tagsRaw = document.getElementById('project-tags').value;
+            const tags = tagsRaw.split(',').map(t => t.trim()).filter(Boolean);
+
+            if (id) {
+                const idx = appState.projects.findIndex(p => p.id === id);
+                if (idx !== -1) {
+                    appState.projects[idx] = { id, title, status, date, description, tags };
+                    showToast('Project updated');
+                }
+            } else {
+                appState.projects.unshift({
+                    id: 'proj-' + Date.now(),
+                    title,
+                    status,
+                    date,
+                    description,
+                    tags
+                });
+                showToast('New project added');
+            }
+
+            saveState();
+            renderProjects();
+            lucide.createIcons();
+            closeProjectModal();
+        }
+
+        function toggleProjectStatus(id) {
+            const proj = appState.projects.find(p => p.id === id);
+            if (proj) {
+                proj.status = proj.status === 'past' ? 'future' : 'past';
+                saveState();
+                renderProjects();
+                lucide.createIcons();
+                showToast(`Moved to ${proj.status === 'past' ? 'Past' : 'Future'} Projects`);
+            }
+        }
+
+        function deleteProject(id) {
+            appState.projects = appState.projects.filter(p => p.id !== id);
+            saveState();
+            renderProjects();
+            lucide.createIcons();
+            showToast('Project removed');
+        }
+
+        // ==========================================
+        // 5. RESUME RENDERING & INLINE EDITING
+        // ==========================================
+        function renderResume() {
+            const res = appState.resume;
+            const editableAttr = isOwnerMode ? 'contenteditable="true"' : '';
+
+            // Header
+            const hName = document.getElementById('res-name');
+            const hTag = document.getElementById('res-tagline');
+            const hLoc = document.getElementById('res-location');
+            const hPhone = document.getElementById('res-phone');
+            const hEmail = document.getElementById('res-email');
+
+            hName.textContent = res.header.name;
+            hTag.textContent = res.header.tagline;
+            hLoc.textContent = res.header.location;
+            hPhone.textContent = res.header.phone;
+            hEmail.textContent = res.header.email;
+
+            [hName, hTag, hLoc, hPhone, hEmail].forEach(el => {
+                if (isOwnerMode) el.setAttribute('contenteditable', 'true');
+                else el.removeAttribute('contenteditable');
+            });
+
+            hName.oninput = () => { res.header.name = hName.innerText.trim(); saveState(); };
+            hTag.oninput = () => { res.header.tagline = hTag.innerText.trim(); saveState(); };
+            hLoc.oninput = () => { res.header.location = hLoc.innerText.trim(); syncContactDisplay(); saveState(); };
+            hPhone.oninput = () => { res.header.phone = hPhone.innerText.trim(); syncContactDisplay(); saveState(); };
+            hEmail.oninput = () => { res.header.email = hEmail.innerText.trim(); syncContactDisplay(); saveState(); };
+
+            // Education & Experience Lists
+            renderResumeSectionList('resume-education-list', 'education', editableAttr);
+            renderResumeSectionList('resume-experience-list', 'experience', editableAttr);
+
+            // Skills List
+            const skillsContainer = document.getElementById('resume-skills-list');
+            skillsContainer.innerHTML = (res.skills || []).map((group, gIdx) => `
+                <div class="${isOwnerMode ? 'p-3 rounded-xl bg-slate-50/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800' : ''}">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <h5 ${editableAttr}
+                            oninput="updateResumeSkillCat(${gIdx}, this.innerText)"
+                            class="font-bold text-slate-900 dark:text-white text-sm">
+                            ${escapeHtml(group.category)}
+                        </h5>
+                        <div class="owner-only items-center gap-1">
+                            <button onclick="addResumeSkillTag(${gIdx})" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-[10px]">+ Skill</button>
+                            <button onclick="deleteResumeSkillCat(${gIdx})" class="px-1.5 py-0.5 rounded text-red-500 font-mono text-xs">×</button>
+                        </div>
+                    </div>
+                    <ul class="list-disc list-outside ml-5 space-y-1 text-sm text-slate-700 dark:text-slate-300">
+                        ${(group.tags || []).map((tag, tIdx) => `
+                            <li class="relative pr-5">
+                                <span ${editableAttr} oninput="updateResumeSkillTag(${gIdx}, ${tIdx}, this.innerText)">${escapeHtml(tag)}</span>
+                                <button onclick="deleteResumeSkillTag(${gIdx}, ${tIdx})" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs">×</button>
+                            </li>
+                        `).join('')}
+                    </ul>
+                </div>
+            `).join('');
+        }
+
+        function renderResumeSectionList(containerId, sectionKey, editableAttr) {
+            const container = document.getElementById(containerId);
+            const list = appState.resume[sectionKey] || [];
+
+            container.innerHTML = list.map((item, idx) => `
+                <div class="${isOwnerMode ? 'p-3.5 -mx-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800' : ''}">
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-baseline gap-1">
+                        <div>
+                            <h5 ${editableAttr}
+                                oninput="updateResumeField('${sectionKey}', ${idx}, 'title', this.innerText)"
+                                class="font-bold text-slate-900 dark:text-white text-base">
+                                ${escapeHtml(item.title)}
+                            </h5>
+                            ${item.org ? `
+                                <p ${editableAttr}
+                                   oninput="updateResumeField('${sectionKey}', ${idx}, 'org', this.innerText)"
+                                   class="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                                    ${escapeHtml(item.org)}
+                                </p>
+                            ` : ''}
+                        </div>
+                        <span ${editableAttr}
+                              oninput="updateResumeField('${sectionKey}', ${idx}, 'date', this.innerText)"
+                              class="font-mono text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                            ${escapeHtml(item.date)}
+                        </span>
+                    </div>
+
+                    <ul class="list-disc list-outside ml-5 mt-2 space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+                        ${(item.bullets || []).map((b, bIdx) => `
+                            <li class="relative pr-6">
+                                <span ${editableAttr} oninput="updateResumeBullet('${sectionKey}', ${idx}, ${bIdx}, this.innerText)">${escapeHtml(b)}</span>
+                                <button onclick="deleteResumeBullet('${sectionKey}', ${idx}, ${bIdx})" class="owner-only absolute right-0 top-0 text-slate-400 hover:text-red-500 font-mono text-xs font-bold">×</button>
+                            </li>
+                        `).join('')}
+                    </ul>
+
+                    <div class="owner-only-flex hidden items-center gap-2 mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px] font-mono">
+                        <button onclick="addResumeBullet('${sectionKey}', ${idx})" class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200">+ Bullet</button>
+                        <button onclick="moveResumeEntry('${sectionKey}', ${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-40">↑</button>
+                        <button onclick="moveResumeEntry('${sectionKey}', ${idx}, 1)" ${idx === list.length - 1 ? 'disabled' : ''} class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-40">↓</button>
+                        <button onclick="deleteResumeEntry('${sectionKey}', ${idx})" class="ml-auto text-red-500 hover:underline">Delete Entry</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function updateResumeField(section, idx, field, val) {
+            appState.resume[section][idx][field] = val.trim();
+            saveState();
+        }
+        function updateResumeBullet(section, idx, bIdx, val) {
+            appState.resume[section][idx].bullets[bIdx] = val.trim();
+            saveState();
+        }
+        function addResumeBullet(section, idx) {
+            appState.resume[section][idx].bullets.push('New bullet point — click to edit');
+            saveState();
+            renderResume();
+            lucide.createIcons();
+        }
+        function deleteResumeBullet(section, idx, bIdx) {
+            appState.resume[section][idx].bullets.splice(bIdx, 1);
+            saveState();
+            renderResume();
+            lucide.createIcons();
+        }
+        function deleteResumeEntry(section, idx) {
+            appState.resume[section].splice(idx, 1);
+            saveState();
+            renderResume();
+            lucide.createIcons();
+            showToast('Resume entry removed');
+        }
+        function moveResumeEntry(section, idx, dir) {
+            const list = appState.resume[section];
+            const target = idx + dir;
+            if (target < 0 || target >= list.length) return;
+            [list[idx], list[target]] = [list[target], list[idx]];
+            saveState();
+            renderResume();
+            lucide.createIcons();
+        }
+
+        function updateResumeSkillCat(gIdx, val) {
+            appState.resume.skills[gIdx].category = val.trim();
+            saveState();
+        }
+        function updateResumeSkillTag(gIdx, tIdx, val) {
+            appState.resume.skills[gIdx].tags[tIdx] = val.trim();
+            saveState();
+        }
+        function addResumeSkillTag(gIdx) {
+            appState.resume.skills[gIdx].tags.push('New skill — click to edit');
+            saveState();
+            renderResume();
+            lucide.createIcons();
+        }
+        function deleteResumeSkillTag(gIdx, tIdx) {
+            appState.resume.skills[gIdx].tags.splice(tIdx, 1);
+            saveState();
+            renderResume();
+            lucide.createIcons();
+        }
+        function addSkillGroup() {
+            appState.resume.skills.push({
+                id: 'skill-' + Date.now(),
+                category: 'New Skill Category',
+                tags: ['Skill item one']
+            });
+            saveState();
+            renderResume();
+            lucide.createIcons();
+        }
+        function deleteResumeSkillCat(gIdx) {
+            appState.resume.skills.splice(gIdx, 1);
+            saveState();
+            renderResume();
+            lucide.createIcons();
+        }
+
+        function openResumeEntryModal(defaultSection = 'experience') {
+            document.getElementById('res-entry-section').value = defaultSection;
+            document.getElementById('res-entry-title').value = '';
+            document.getElementById('res-entry-org').value = '';
+            document.getElementById('res-entry-date').value = '';
+            document.getElementById('res-entry-bullet').value = '';
+            const modal = document.getElementById('resume-entry-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeResumeEntryModal() {
+            const modal = document.getElementById('resume-entry-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function submitResumeEntry(e) {
+            e.preventDefault();
+            const section = document.getElementById('res-entry-section').value;
+            const title = document.getElementById('res-entry-title').value.trim();
+            const org = document.getElementById('res-entry-org').value.trim();
+            const date = document.getElementById('res-entry-date').value.trim();
+            const bullet = document.getElementById('res-entry-bullet').value.trim();
+
+            appState.resume[section].unshift({
+                id: section + '-' + Date.now(),
+                title,
+                org,
+                date,
+                bullets: bullet ? [bullet] : ['Click to edit description']
+            });
+
+            saveState();
+            renderResume();
+            lucide.createIcons();
+            closeResumeEntryModal();
+            showToast('Added entry to Resume');
+        }
+
+        // ==========================================
+        // 6. PDF ATTACHMENT & EXPORT CLEAN SITE
+        // ==========================================
+        function handlePdfUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            if (file.type !== 'application/pdf') {
+                showToast('Please select a valid PDF file');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const pdfData = { name: file.name, dataUrl: e.target.result };
+                try {
+                    localStorage.setItem('lauren_portfolio_pdf', JSON.stringify(pdfData));
+                    displayAttachedPdf(pdfData);
+                    showToast('PDF resume attached');
+                } catch (err) {
+                    displayAttachedPdf(pdfData);
+                    showToast('PDF attached for current session');
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function displayAttachedPdf(pdfData) {
+            const banner = document.getElementById('attached-pdf-banner');
+            document.getElementById('attached-pdf-name').textContent = pdfData.name;
+            const linkEl = document.getElementById('attached-pdf-link');
+            linkEl.href = pdfData.dataUrl;
+            linkEl.download = pdfData.name;
+            banner.classList.remove('hidden');
+        }
+
+        function removeAttachedPdf() {
+            localStorage.removeItem('lauren_portfolio_pdf');
+            document.getElementById('attached-pdf-banner').classList.add('hidden');
+            showToast('Removed attached PDF');
+        }
+
+        function exportPortfolioHTML() {
+            const wasOwner = isOwnerMode;
+            if (wasOwner) {
+                isOwnerMode = false;
+                document.body.classList.remove('owner-mode');
+                document.querySelectorAll('[data-editable]').forEach(el => el.removeAttribute('contenteditable'));
+                document.getElementById('owner-trigger-label').textContent = 'Owner';
+                document.getElementById('owner-lock-icon').setAttribute('data-lucide', 'lock');
+                renderProjects();
+                renderResume();
+            }
+
+            // Bake latest state directly into embedded JSON script
+            const dataScript = document.getElementById('portfolio-embedded-data');
+            dataScript.textContent = '\n' + JSON.stringify(appState, null, 4) + '\n    ';
+
+            const fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+            const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'index.html';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            if (wasOwner) {
+                enterOwnerMode();
+            }
+
+            showToast('Exported clean visitor-ready index.html!');
+        }
+
+        // ==========================================
+        // 7. CONTACT SYNC, THEME & UTILITIES
+        // ==========================================
+        function syncContactDisplay() {
+            const h = appState.resume.header;
+            document.getElementById('footer-email-text').textContent = h.email;
+            document.getElementById('footer-phone-text').textContent = h.phone;
+            document.getElementById('footer-location-text').textContent = h.location;
+        }
+
+        function copyEmail() {
+            const emailText = appState.resume.header.email || 'lkstonehocker@icloud.com';
+            copyToClipboard(emailText, `Copied ${emailText} to clipboard`);
+        }
+
+        function copyPhone() {
+            const phoneText = appState.resume.header.phone || '(303) 981-1460';
+            copyToClipboard(phoneText, `Copied ${phoneText} to clipboard`);
+        }
+
+        function copyToClipboard(text, toastMsg) {
+            const tempInput = document.createElement('input');
+            tempInput.value = text;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            showToast(toastMsg);
+        }
+
+        function initTheme() {
+            const htmlEl = document.documentElement;
+            const savedTheme = localStorage.getItem('lauren_portfolio_theme');
+            if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                htmlEl.classList.add('dark');
+            } else {
+                htmlEl.classList.remove('dark');
+            }
+            document.getElementById('theme-toggle').addEventListener('click', () => {
+                htmlEl.classList.toggle('dark');
+                localStorage.setItem('lauren_portfolio_theme', htmlEl.classList.contains('dark') ? 'dark' : 'light');
+                lucide.createIcons();
+            });
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return str
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function showToast(message) {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-mono shadow-lg border border-cuGold/40 flex items-center gap-2 transition-all duration-300';
+            toast.innerHTML = `<span class="w-2 h-2 rounded-full bg-cuGold"></span><span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 2600);
+        }
+    </script>
+
+
+      <script>
+        (function() {
+          // The root element's background fills the whole page. As in CSS,
+          // the body's background is used when the root element has none.
+          function getPageBackgroundColor() {
+            var docStyle = window.getComputedStyle(document.documentElement);
+            var color = docStyle.backgroundColor;
+            if ((color === 'rgba(0, 0, 0, 0)' || color === 'transparent') &&
+                docStyle.backgroundImage === 'none' && document.body) {
+              color = window.getComputedStyle(document.body).backgroundColor;
+            }
+            return color || '';
+          }
+
+          var lastReportedColor = '';
+          function reportBackgroundColor() {
+            try {
+              var color = getPageBackgroundColor();
+              if (color === lastReportedColor) return;
+              lastReportedColor = color;
+              window.parent.postMessage({
+                type: 'ATARI_CODE_EMBED_BACKGROUND_COLOR',
+                backgroundColor: color
+              }, '*');
+            } catch (e) {}
+          }
+
+          // The page background usually changes through an attribute on html
+          // or body (for example a theme class), a style sheet in head, or the
+          // system color scheme.
+          if (typeof MutationObserver !== 'undefined') {
+            var observer = new MutationObserver(reportBackgroundColor);
+            observer.observe(document.documentElement, {attributes: true});
+            if (document.body) {
+              observer.observe(document.body, {attributes: true});
+            }
+            if (document.head) {
+              observer.observe(document.head, {
+                attributes: true,
+                childList: true,
+                subtree: true,
+                characterData: true
+              });
+            }
+          }
+          var colorSchemeQuery =
+              window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+          if (colorSchemeQuery && colorSchemeQuery.addEventListener) {
+            colorSchemeQuery.addEventListener('change', reportBackgroundColor);
+          }
+          window.addEventListener('load', reportBackgroundColor);
+          window.addEventListener('transitionend', reportBackgroundColor);
+          window.addEventListener('animationend', reportBackgroundColor);
+          reportBackgroundColor();
+        })();
+      </script>
+    </body></html>
